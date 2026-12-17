@@ -314,7 +314,7 @@ export default function NatalDomainsTab({
                 <div className={`p-2.5 rounded-xl border space-y-1 ${subCardCls}`}>
                   <div><b>Classified Lifespan Tier:</b> <span className="font-extrabold text-indigo-500">{longevityData.tier}</span></div>
                   <div><b>Asc Modality:</b> {longevityData.modality} • <b>Badhaka:</b> H{longevityData.badhaka} • <b>Life Houses:</b> [{longevityData.lifeHouses.join(',')}] • <b>Maraka:</b> [{longevityData.marakaHouses.join(',')}]</div>
-                  <div><b>Asc SSL ({longevityData.ascSSL}) Life:</b> <StatusBadge status={longevityData.ascLife.status} dark={darkMode} /> • <b>8th SSL ({longevityData.c8SSL}) Life:</b> <StatusBadge status={longevityData.c8Life.status} dark={darkMode} /></div>
+                  <div><b>Asc SSL ({longevityData.ascSSL}):</b> <StatusBadge status={longevityData.ascLife.status} dark={darkMode} /> • <b>3rd SSL ({longevityData.c3SSL}):</b> <StatusBadge status={longevityData.c3Life.status} dark={darkMode} /> • <b>8th SSL ({longevityData.c8SSL}):</b> <StatusBadge status={longevityData.c8Life.status} dark={darkMode} /></div>
                   <div><b>Infant Mortality Rule (Birth {longevityData.birthDasha}):</b> <StatusBadge status={longevityData.infantMortalityRisk ? 'DENIED' : 'PASS'} dark={darkMode} /> • <b>Violent Sign Unnatural Flag:</b> {longevityData.unnaturalDeathFlag ? 'ALERT' : 'Clear'}</div>
                 </div>
                 <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
@@ -322,7 +322,7 @@ export default function NatalDomainsTab({
                   {longevityData.causeModes.map((cm) => (
                     <div key={cm.planet}><b>{cm.planet}:</b> {cm.mode}</div>
                   ))}
-                  <div className="font-bold pt-1">Place of Death Reference (8th SSL Houses):</div>
+                  <div className="font-bold pt-1">Place of Death Reference (Star Lord of 8th SSL, Kalamsa p.139):</div>
                   {longevityData.placeHints.map((ph) => (
                     <div key={ph.house}><b>H{ph.house}:</b> {ph.place}</div>
                   ))}
@@ -366,8 +366,8 @@ export default function NatalDomainsTab({
                   </div>
                   <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
                     <div className="font-bold">{raidData.label}</div>
-                    <div>Asc SSL ({raidData.ascCheck.planet}): Star→12 ({raidData.ascCheck.star12 ? '✓' : '✗'}), Sub→8 ({raidData.ascCheck.sub8 ? '✓' : '✗'})</div>
-                    <div>12th SSL ({raidData.c12Check.planet}): Star→12 ({raidData.c12Check.star12 ? '✓' : '✗'}), Sub→8 ({raidData.c12Check.sub8 ? '✓' : '✗'})</div>
+                    <div>Asc SSL ({raidData.ascCheck.planet}): [12→8: {raidData.ascCheck.row1 ? '✓' : '✗'}] • [1→12: {raidData.ascCheck.row2 ? '✓' : '✗'}]</div>
+                    <div>12th SSL ({raidData.c12Check.planet}): [12→8: {raidData.c12Check.row1 ? '✓' : '✗'}] • [1→12: {raidData.c12Check.row2 ? '✓' : '✗'}]</div>
                     <div>10th SSL ({raidData.c10SSL}) Govt Agency Gate (Star→12): <b>{raidData.c10Star12 ? 'YES' : 'No'}</b></div>
                   </div>
                 </div>

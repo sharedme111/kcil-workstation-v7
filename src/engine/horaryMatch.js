@@ -6,11 +6,10 @@ import { castChart, getBadhakaHouse, getBhavaForDeg, getSubdivisions } from '../
 import { formatDateInTimezone, recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { analyzeKhullarChart } from './interlinks.js';
-import { evalPlanetStrict } from './promise.js';
+import { evalPlanetStrict, evaluateNatalPromise } from './promise.js';
 import { enumerateQualifyingWindows } from './dasha.js';
-import { computeVedicDayLord } from './btr.js';
+import { computeVedicDayLord, evaluateGenderGate } from './btr.js';
 
-// 1-2193 Sub-Sub Horary Table Builder (2187 arcs + 6 sign-boundary splits = 2193)
 export function buildHorary2193Table() {
   const rows = [];
   const nakSpan = 360 / 27;
@@ -48,47 +47,71 @@ export function buildHorary2193Table() {
 
 export const HORARY_2193 = buildHorary2193Table();
 
-// Fix #8: Kalamsa Ch. 12 pp. 265-266 Horary Child-Gender Case (a) / Case (b) Evaluation
 export function evaluateHoraryChildGender(hChart, querentGender = 'M') {
-  const cuspNum = querentGender === 'F' ? 11 : 5;
-  const sslP = hChart.cusps[cuspNum - 1].ssl;
-  const sslObj = hChart.planets[sslP];
-  const stlObj = hChart.planets[sslObj.stl];
-  const subObj = hChart.planets[sslObj.sl];
-  const ssl2Obj = hChart.planets[sslObj.ssl];
-  const moStlObj = hChart.planets[hChart.planets.Mo.stl];
+  const c5 = hChart.cusps[4];
+  const c11 = hChart.cusps[10];
+  const isMaleArc = (cusp) => {
+    const signIsMale = SIGNS[cusp.signIdx].gender === 'M';
+    return signIsMale ? cusp.ssArcPct < 50 : cusp.ssArcPct >= 50;
+  };
+  const isSsl2Male = (cusp) => {
+    const ssl2 = hChart.planets[cusp.ssl].ssl;
+    return SIGNS[hChart.planets[ssl2].signIdx].gender === 'M';
+  };
 
-  const sslGender = SIGNS[sslObj.signIdx].gender;   // 'M' | 'F'
-  const stlGender = SIGNS[stlObj.signIdx].gender;   // 'M' | 'F'
-  const subGender = SIGNS[subObj.signIdx].gender;   // 'M' | 'F'
-  const ssl2Gender = SIGNS[ssl2Obj.signIdx].gender; // 'M' | 'F'
-  const moGender = SIGNS[moStlObj.signIdx].gender;  // 'M' | 'F'
+  const c5ArcMale = isMaleArc(c5);
+  const c11ArcMale = isMaleArc(c11);
+  const c5Ssl2Male = isSsl2Male(c5);
+  const c11Ssl2Male = isSsl2Male(c11);
 
-  // Case (a): SSL sign gender and its Star Lord (and Sub Lord) agree -> Direct determination
-  const isCaseA = sslGender === stlGender && sslGender === subGender;
-  let finalCode = sslGender;
-  let caseType = 'Case (a) — Unanimous Agreement';
-  let reasoning = `C${cuspNum} SSL (${sslP} in ${SIGNS[sslObj.signIdx].short}:${sslGender}), Star (${sslObj.stl}:${stlGender}), and Sub (${sslObj.sl}:${subGender}) all agree.`;
+  const allPlanetsMale = PLANET_ORDER.every((p) => SIGNS[hChart.planets[p].signIdx].gender === 'M');
+  const allPlanetsFemale = PLANET_ORDER.every((p) => SIGNS[hChart.planets[p].signIdx].gender === 'F');
+  const isCaseA = allPlanetsMale || allPlanetsFemale;
 
-  if (!isCaseA) {
-    // Case (b): Conflicting genders -> resolve via Sub-Sub Lord (SSL²) & Horary Moon Star Lord tie-breaker
-    caseType = 'Case (b) — Conflict Tie-Break (SSL² & Moon StL)';
-    const votesM = [sslGender, subGender, ssl2Gender, moGender].filter((g) => g === 'M').length;
-    finalCode = votesM >= 2 ? (votesM === 2 ? ssl2Gender : 'M') : 'F';
-    reasoning = `C${cuspNum} SSL (${sslP}:${sslGender}) vs Star (${sslObj.stl}:${stlGender}) / Sub (${sslObj.sl}:${subGender}) split → resolved via SSL² (${sslObj.ssl}:${ssl2Gender}) & Moon StL (${hChart.planets.Mo.stl}:${moGender}).`;
+  const anyPlanetHasMaleSSL = PLANET_ORDER.some((p) => {
+    const pSsl = hChart.planets[p].ssl;
+    return SIGNS[hChart.planets[pSsl].signIdx].gender === 'M';
+  });
+
+  let malePromised = false;
+  let caseType = '';
+  let reasoning = '';
+
+  if (isCaseA) {
+    caseType = allPlanetsMale ? 'Case (a-i) — All Planets in Male Signs' : 'Case (a-ii) — All Planets in Female Signs';
+    malePromised = c5ArcMale && c11ArcMale;
+    reasoning = `${caseType}: SS Arcs decide → H5 (${SIGNS[c5.signIdx].short} ${c5.ssArcPct}% → ${c5ArcMale ? 'M' : 'F'}) & H11 (${SIGNS[c11.signIdx].short} ${c11.ssArcPct}% → ${c11ArcMale ? 'M' : 'F'}).`;
+  } else {
+    caseType = 'Case (b) — Mixed Planetary Signs';
+    if (!anyPlanetHasMaleSSL) {
+      malePromised = false;
+      reasoning = 'Case (b) Special Denial (Kalamsa p. 266): No planet sits in an SSL whose lord occupies a Male sign → Male child denied regardless of SS Arcs.';
+    } else {
+      malePromised = c5Ssl2Male && c11Ssl2Male && c5ArcMale && c11ArcMale;
+      reasoning = `H5 SSL² (${hChart.planets[c5.ssl].ssl}:${c5Ssl2Male ? 'M' : 'F'}, Arc ${c5.ssArcPct}%:${c5ArcMale ? 'M' : 'F'}) & H11 SSL² (${hChart.planets[c11.ssl].ssl}:${c11Ssl2Male ? 'M' : 'F'}, Arc ${c11.ssArcPct}%:${c11ArcMale ? 'M' : 'F'}).`;
+    }
   }
+
+  const cuspNum = querentGender === 'F' ? 11 : 5;
+  const sslPlanet = hChart.cusps[cuspNum - 1].ssl;
+  const finalCode = malePromised ? 'M' : 'F';
 
   return {
     cuspNum,
-    sslPlanet: sslP,
+    sslPlanet,
+    c5ArcMale,
+    c11ArcMale,
+    c5Ssl2Male,
+    c11Ssl2Male,
+    anyPlanetHasMaleSSL,
     caseType,
+    malePromised,
     finalCode,
-    label: `${finalCode === 'M' ? 'Male' : 'Female'} (${caseType})`,
+    label: `${malePromised ? 'Male Promised' : 'Female / Male Not Promised'} (${caseType})`,
     reasoning,
   };
 }
 
-// Fix #5 + Fix #8: Cast 1-2193 Sub-Sub Horary at Astrologer's Judgment Location using True Placidus Recasting
 export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, selectedEvent, ayanMode = 'hourly', querentGender = 'M') {
   const tzName = locationCtx.tzName || 'Asia/Kolkata';
   const tzOverride = locationCtx.tzOverride ?? '';
@@ -108,7 +131,7 @@ export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, sel
   let hChart = base;
 
   if (horaryMode === 'number' && slot) {
-    const ascSid = slot.start + 1e-5;
+    const ascSid = slot.deg;
     const ascTrop = norm360(ascSid + base.ayan);
     const recast = recastPlacidusCuspsFromAsc(ascTrop, base.geoLat, base.eps || 23.4376);
     const cuspDegs = recast.cusps.map((cTrop) => norm360(cTrop - base.ayan));
@@ -133,7 +156,7 @@ export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, sel
   const hKc = analyzeKhullarChart(hChart);
   const c11SSL = hChart.cusps[10].ssl;
   const priSSL = hChart.cusps[selectedEvent.primary - 1].ssl;
-  const c11Eval = evalPlanetStrict(hChart, hKc, c11SSL, selectedEvent);
+  const c11Eval = evalPlanetStrict(hChart, hKc, c11SSL, selectedEvent, { isPrimaryCuspSSL: true });
   const priEval = evalPlanetStrict(hChart, hKc, priSSL, selectedEvent, { isPrimaryCuspSSL: true });
   const c11LinkedToPri = hKc.areRelated(c11SSL, priSSL);
   const childGenderDetails = evaluateHoraryChildGender(hChart, querentGender);
@@ -146,6 +169,7 @@ export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, sel
     place: locationCtx.place || locationCtx.name || 'Judgment Location',
     dayLord: vedicDay.dayLord,
     sunriseStr: vedicDay.sunriseStr,
+    horarySourceNote: '1-2193 Sub-Sub Horary is from S.P. Khullar companion Horary volume; Child Gender follows Kalamsa Ch. 12 pp. 265-266.',
     hChart,
     hKc,
     c11SSL,
@@ -158,20 +182,8 @@ export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, sel
   };
 }
 
-/**
- * Full Kalamsa Ch. 10 7-Step Horoscope Matchmaking + D14 Fix + p.328 Partner-Short-Life 7th-Cusp Guard:
- * Step 1: Cross-check all 4 RPs (Asc SSL/SL & Moon StL/RL)
- * Step 2: Individual 7th-Cusp Marriage Promise on both charts
- * Step 3: Mutual 7th-Cusp SSL harmony (D4 SSL depth)
- * Step 4: Divorce / Separation Guard (h7_divorce)
- * Step 5 (D14): Progeny Potential — 5th Cusp for Male, 11th Cusp for Female!
- * Step 6: Kalamsa p. 328 Partner-Short-Life Guard (Own 1st Longevity + Partner 7th-SSL Maraka/8th-from-7th check)
- * Step 7: 5-Year Synchronized Marriage MD-AD-PD Overlap Window
- */
 export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, opts = {}) {
   const {
-    genderA = 'M',
-    genderB = 'F',
     dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
     refDate = new Date(),
   } = opts;
@@ -181,53 +193,75 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
     id: 'h7_divorce', primary: 7, supporting: [4, 6, 10, 12], negation: [5, 11], inauspicious: true, freq: 'moderate',
   };
 
-  const rpsA = [chartA.cusps[0].ssl, chartA.cusps[0].sl, chartA.planets.Mo.stl, chartA.planets.Mo.rl];
-  const rpsB = [chartB.cusps[0].ssl, chartB.cusps[0].sl, chartB.planets.Mo.stl, chartB.planets.Mo.rl];
-  const step1 = rpsA.some((pa) => rpsB.some((pb) => kcA.areRelated(pa, pb) || kcB.areRelated(pb, pa)));
+  const rpsA = Array.from(new Set([chartA.cusps[0].rl, chartA.cusps[0].stl, chartA.cusps[0].sl, chartA.cusps[0].ssl, chartA.planets.Mo.rl, chartA.planets.Mo.stl]));
+  const rpsB = Array.from(new Set([chartB.cusps[0].rl, chartB.cusps[0].stl, chartB.cusps[0].sl, chartB.cusps[0].ssl, chartB.planets.Mo.rl, chartB.planets.Mo.stl]));
+  const rpLinks5711In = (rps, targetKc) => {
+    let posHits = 0;
+    let blockOnly = 0;
+    for (const p of rps) {
+      const a = targetKc.analysis[p];
+      const allH = new Set([...a.inv, ...a.com]);
+      const hasPos = allH.has(5) || allH.has(7) || allH.has(11);
+      const hasBlock = (allH.has(1) || allH.has(6) || allH.has(10)) && !hasPos;
+      if (hasPos) posHits += 1;
+      if (hasBlock) blockOnly += 1;
+    }
+    return posHits >= 2 && blockOnly < rps.length;
+  };
+  const step1 = rpLinks5711In(rpsA, kcB) && rpLinks5711In(rpsB, kcA);
 
   const aMar = evalPlanetStrict(chartA, kcA, chartA.cusps[6].ssl, marEv, { isPrimaryCuspSSL: true });
   const bMar = evalPlanetStrict(chartB, kcB, chartB.cusps[6].ssl, marEv, { isPrimaryCuspSSL: true });
-  const step2 = aMar.pass && bMar.pass;
+  const ascAInB = evalPlanetStrict(chartB, kcB, chartA.cusps[0].ssl, marEv);
+  const ascBInA = evalPlanetStrict(chartA, kcA, chartB.cusps[0].ssl, marEv);
+  const step2 = aMar.pass && bMar.pass && !ascAInB.denied && !ascBInA.denied;
 
-  const step3 = !aMar.denied && !bMar.denied && (
-    kcA.areRelated(chartA.cusps[6].ssl, chartB.cusps[6].ssl)
-    || kcB.areRelated(chartB.cusps[6].ssl, chartA.cusps[6].ssl)
-  );
+  const c7AToMoonB = kcA.areRelated(chartA.cusps[6].ssl, chartB.planets.Mo.stl);
+  const c7BToMoonA = kcB.areRelated(chartB.cusps[6].ssl, chartA.planets.Mo.stl);
+  const step3 = c7AToMoonB && c7BToMoonA;
 
-  const aDiv = evalPlanetStrict(chartA, kcA, chartA.cusps[6].ssl, divEv, { isPrimaryCuspSSL: true });
-  const bDiv = evalPlanetStrict(chartB, kcB, chartB.cusps[6].ssl, divEv, { isPrimaryCuspSSL: true });
-  const step4 = !(aDiv.pass && bDiv.pass);
+  const c7CoA = [chartA.cusps[6].rl, chartA.cusps[6].stl, chartA.cusps[6].sl, chartA.cusps[6].ssl];
+  const ascCoB = [chartB.cusps[0].rl, chartB.cusps[0].stl, chartB.cusps[0].sl, chartB.cusps[0].ssl];
+  const c7CoB = [chartB.cusps[6].rl, chartB.cusps[6].stl, chartB.cusps[6].sl, chartB.cusps[6].ssl];
+  const ascCoA = [chartA.cusps[0].rl, chartA.cusps[0].stl, chartA.cusps[0].sl, chartA.cusps[0].ssl];
+  const c7ARevealsAscB = ascCoB.filter((p) => c7CoA.some((r) => kcA.areRelated(p, r))).length >= 2;
+  const c7BRevealsAscA = ascCoA.filter((p) => c7CoB.some((r) => kcB.areRelated(p, r))).length >= 2;
 
-  // Step 5 (D14 Fix): Male uses 5th cusp (primary 5 -> [2, 11]), Female uses 11th cusp (primary 11 -> [2, 5])!
-  const cuspIdxA = genderA === 'F' ? 10 : 4;
-  const cuspIdxB = genderB === 'F' ? 10 : 4;
-  const progEvA = genderA === 'F'
-    ? { primary: 11, supporting: [2, 5], negation: [4, 10, 12] }
-    : { primary: 5, supporting: [2, 11], negation: [4, 10, 12] };
-  const progEvB = genderB === 'F'
-    ? { primary: 11, supporting: [2, 5], negation: [4, 10, 12] }
-    : { primary: 5, supporting: [2, 11], negation: [4, 10, 12] };
-  const aProg = evalPlanetStrict(chartA, kcA, chartA.cusps[cuspIdxA].ssl, progEvA, { isPrimaryCuspSSL: true });
-  const bProg = evalPlanetStrict(chartB, kcB, chartB.cusps[cuspIdxB].ssl, progEvB, { isPrimaryCuspSSL: true });
-  const step5 = !aProg.denied && !bProg.denied && (aProg.pass || bProg.pass);
+  const aDivProm = evaluateNatalPromise(chartA, kcA, divEv);
+  const bDivProm = evaluateNatalPromise(chartB, kcB, divEv);
+  const aDiv = aDivProm.priEval;
+  const bDiv = bDivProm.priEval;
+  const divorceSafe = !(aDivProm.ascEval.pass && aDivProm.priEval.pass) && !(bDivProm.ascEval.pass && bDivProm.priEval.pass);
+  const step4 = c7ARevealsAscB && c7BRevealsAscA && divorceSafe;
 
-  // Step 6: Kalamsa p. 328 Partner-Short-Life Guard
-  // (a) Own 1st-cusp longevity not denied AND (b) Partner's 7th SSL does not strongly trigger 8th-from-7th (2) / Maraka (8, 6, 12) without 5/7/11
+  const progEv = { primary: 5, supporting: [2, 11], negation: [4, 10, 12] };
+  const aProg = evalPlanetStrict(chartA, kcA, chartA.cusps[4].ssl, progEv, { isPrimaryCuspSSL: true });
+  const bProg = evalPlanetStrict(chartB, kcB, chartB.cusps[4].ssl, progEv, { isPrimaryCuspSSL: true });
+  const step5 = aProg.pass && bProg.pass;
+
   const lonA = getLongevityHouseSets(chartA.cusps[0].signIdx);
   const lonB = getLongevityHouseSets(chartB.cusps[0].signIdx);
   const lifeEvA = { primary: 1, supporting: lonA.life.filter((h) => h !== 1), negation: lonA.maraka };
   const lifeEvB = { primary: 1, supporting: lonB.life.filter((h) => h !== 1), negation: lonB.maraka };
-  const aLife = evalPlanetStrict(chartA, kcA, chartA.cusps[0].ssl, lifeEvA);
-  const bLife = evalPlanetStrict(chartB, kcB, chartB.cusps[0].ssl, lifeEvB);
+  const aLife = evalPlanetStrict(chartA, kcA, chartA.cusps[0].ssl, lifeEvA, { isPrimaryCuspSSL: true });
+  const bLife = evalPlanetStrict(chartB, kcB, chartB.cusps[0].ssl, lifeEvB, { isPrimaryCuspSSL: true });
 
-  const partnerShortEv = { primary: 7, supporting: [2, 6, 8, 12], negation: [5, 11], inauspicious: true };
-  const aPartnerShort = evalPlanetStrict(chartA, kcA, chartA.cusps[6].ssl, partnerShortEv);
-  const bPartnerShort = evalPlanetStrict(chartB, kcB, chartB.cusps[6].ssl, partnerShortEv);
-  const aPartnerLifeGuard = !aPartnerShort.pass || aMar.pass;
-  const bPartnerLifeGuard = !bPartnerShort.pass || bMar.pass;
+  const pLonA = getLongevityHouseSets(chartA.cusps[6].signIdx);
+  const pMarakaFromA = pLonA.maraka.map((h) => ((6 + h - 1) % 12) + 1);
+  const pLonB = getLongevityHouseSets(chartB.cusps[6].signIdx);
+  const pMarakaFromB = pLonB.maraka.map((h) => ((6 + h - 1) % 12) + 1);
+
+  const aPartnerShort = evalPlanetStrict(chartA, kcA, chartA.cusps[6].ssl, {
+    primary: 7, supporting: Array.from(new Set([2, 6, ...pMarakaFromA])), negation: [5, 11], inauspicious: true,
+  }, { isPrimaryCuspSSL: true });
+  const bPartnerShort = evalPlanetStrict(chartB, kcB, chartB.cusps[6].ssl, {
+    primary: 7, supporting: Array.from(new Set([2, 6, ...pMarakaFromB])), negation: [5, 11], inauspicious: true,
+  }, { isPrimaryCuspSSL: true });
+
+  const aPartnerLifeGuard = !(aPartnerShort.pass && chartB.cusps[0].ssl === chartA.cusps[6].ssl);
+  const bPartnerLifeGuard = !(bPartnerShort.pass && chartA.cusps[0].ssl === chartB.cusps[6].ssl);
   const step6 = !aLife.denied && !bLife.denied && aPartnerLifeGuard && bPartnerLifeGuard;
 
-  // Step 7: 5-Year Synchronized Marriage MD-AD-PD Overlap
   const startStr = refDate.toISOString().slice(0, 10);
   const endDateObj = new Date(refDate.getTime() + 5 * 365.2422 * 86400000);
   const endStr = endDateObj.toISOString().slice(0, 10);
@@ -255,22 +289,39 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
     step1, step2, step3, step4, step5, step6, step7,
     passedCount,
     aMar, bMar, aDiv, bDiv, aProg, bProg, aLife, bLife,
+    c7AToMoonB, c7BToMoonA, c7ARevealsAscB, c7BRevealsAscA, divorceSafe,
     aPartnerLifeGuard, bPartnerLifeGuard,
-    progenyCuspA: cuspIdxA + 1,
-    progenyCuspB: cuspIdxB + 1,
+    progenyCuspA: 5,
+    progenyCuspB: 5,
     overlaps: overlaps.slice(0, 8),
   };
 }
 
-// Side-by-Side Twins Differentiation (Your True Horoscope Ch. 6 — all 4 conditions)
-export function compareTwins(chart1, chart2, kc1 = null, kc2 = null) {
+export function compareTwins(chart1, chart2, kc1 = null, kc2 = null, gender1 = 'M', gender2 = 'M') {
   const k1 = kc1 || analyzeKhullarChart(chart1);
   const k2 = kc2 || analyzeKhullarChart(chart2);
+
   const commonMoonStar = chart1.planets.Mo.stl === chart2.planets.Mo.stl;
+  const moonStL = chart1.planets.Mo.stl;
+  const elderAscLinksMoon = k1.areRelated(chart1.cusps[0].ssl, moonStL, { ascIsMoonAutoPass: true });
+  const youngerAscLinksMoon = k2.areRelated(chart2.cusps[0].ssl, chart2.planets.Mo.stl, { ascIsMoonAutoPass: true });
+
   const distinctAscSSL = chart1.cusps[0].ssl !== chart2.cusps[0].ssl;
   const distinctAscSuk = chart1.cusps[0].sukl !== chart2.cusps[0].sukl;
-  const siblingCuspLinked = k1.areRelated(chart1.cusps[2].ssl, chart2.cusps[0].ssl)
-    || k2.areRelated(chart2.cusps[10].ssl, chart1.cusps[0].ssl);
+  const elderGenderOk = evaluateGenderGate(chart1, k1, gender1).pass;
+  const youngerGenderOk = evaluateGenderGate(chart2, k2, gender2).pass;
+
+  const elderAscAll = new Set([...k1.analysis[chart1.cusps[0].ssl].inv, ...k1.analysis[chart1.cusps[0].ssl].com]);
+  const elderAscLinks3 = elderAscAll.has(3);
+  const elder3LinksMoon = k1.areRelated(chart1.cusps[2].ssl, moonStL);
+
+  const younger11All = new Set([...k2.analysis[chart2.cusps[10].ssl].inv, ...k2.analysis[chart2.cusps[10].ssl].com]);
+  const younger11Links1 = younger11All.has(1);
+  const younger11LinksMoon = k2.areRelated(chart2.cusps[10].ssl, chart2.planets.Mo.stl);
+
+  const siblingCuspLinked = elderAscLinks3 && elder3LinksMoon && younger11Links1 && younger11LinksMoon;
+  const allTwinsConditionsPass = commonMoonStar && elderAscLinksMoon && youngerAscLinksMoon
+    && (distinctAscSSL || distinctAscSuk) && siblingCuspLinked && elderGenderOk && youngerGenderOk;
 
   const cuspDiffs = [];
   for (let i = 0; i < 12; i++) {
@@ -281,9 +332,18 @@ export function compareTwins(chart1, chart2, kc1 = null, kc2 = null) {
 
   return {
     commonMoonStar,
+    elderAscLinksMoon,
+    youngerAscLinksMoon,
     distinctAscSSL,
     distinctAscSuk,
+    elderGenderOk,
+    youngerGenderOk,
+    elderAscLinks3,
+    elder3LinksMoon,
+    younger11Links1,
+    younger11LinksMoon,
     siblingCuspLinked,
+    allTwinsConditionsPass,
     cuspDiffs,
     twin1: { ascSSL: chart1.cusps[0].ssl, ascSuk: chart1.cusps[0].sukl, thirdSSL: chart1.cusps[2].ssl, moonStL: chart1.planets.Mo.stl },
     twin2: { ascSSL: chart2.cusps[0].ssl, ascSuk: chart2.cusps[0].sukl, eleventhSSL: chart2.cusps[10].ssl, moonStL: chart2.planets.Mo.stl },

@@ -1,4 +1,4 @@
-import { DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getLongevityHouseSets } from '../ephemeris/constants.js';
+import { DEFAULT_DASHA_YEAR_DAYS, SIGNS, getLongevityHouseSets } from '../ephemeris/constants.js';
 import {
   BODY_PART_BY_HOUSE, CAUSE_OF_DEATH_BY_PLANET, DISEASE_MODIFIER_BY_PLANET,
   GOLDEN_RULE_6_OFFSETS, PLACE_OF_DEATH_BY_HOUSE, SERVICE_MATTER_SPECS,
@@ -7,23 +7,14 @@ import { housesOf } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
 import { computeDashaAt } from './dasha.js';
 
-// Helper: relative house number from cusp X (1-based: rel=1 is X itself, rel=4 is 4th from X)
 export function relativeHouseFrom(baseCusp, relOffset) {
   return ((baseCusp - 1 + relOffset - 1) % 12) + 1;
 }
 
-// Helper: distance from baseCusp to targetHouse (1..12)
 export function houseDistance(baseCusp, targetHouse) {
   return ((targetHouse - baseCusp + 12) % 12) + 1;
 }
 
-// =========================================================================
-// 1. GOLDEN RULE 6 DYNAMIC 12×12 CUSP-TO-CUSP MATRIX (Key to Learn L8)
-// Relative to any involved cusp X:
-//   Favourable   = 1, 3, 5, 9, 11 from X
-//   Neutral      = 2, 6, 10 from X
-//   Unfavourable = 4, 7, 8, 12 from X
-// =========================================================================
 export function buildGoldenRule6Matrix(chart, kc) {
   const rows = [];
   for (let x = 1; x <= 12; x++) {
@@ -49,14 +40,15 @@ export function buildGoldenRule6Matrix(chart, kc) {
     const endAdv = end.filter((h) => advSet.has(h));
 
     let verdict = 'NEUTRAL';
-    if (comFav.length > 0 && comAdv.length === 0 && endFav.length > 0) verdict = 'DIRECT';
+    if (x === 1) {
+      verdict = 'ASCENDANT';
+    } else if (comFav.length > 0 && comAdv.length === 0 && endFav.length > 0) verdict = 'DIRECT';
     else if (comFav.length > 0 && endFav.length > 0) verdict = 'OBSTRUCTED';
     else if (comFav.length === 0 && comAdv.length > 0) verdict = 'DENIED';
     else if (comFav.length > 0) verdict = 'INDIRECT';
     else if (comNeu.length > 0) verdict = 'NEUTRAL';
     else verdict = 'FAIL';
 
-    // 12-cell row showing whether ssl commits/ends to target house h and its Rule 6 polarity relative to X
     const allLinked = new Set([...inv, ...com, ...end]);
     const cells = Array.from({ length: 12 }, (_, idx) => {
       const h = idx + 1;
@@ -66,17 +58,14 @@ export function buildGoldenRule6Matrix(chart, kc) {
         : GOLDEN_RULE_6_OFFSETS.neutral.includes(dist)
           ? 'NEU'
           : 'ADV';
-      const activeInCom = com.includes(h);
-      const activeInInv = inv.includes(h);
-      const activeInEnd = end.includes(h);
       return {
         targetHouse: h,
         dist,
         polarity,
         active: allLinked.has(h),
-        activeInInv,
-        activeInCom,
-        activeInEnd,
+        activeInInv: inv.includes(h),
+        activeInCom: com.includes(h),
+        activeInEnd: end.includes(h),
       };
     });
 
@@ -102,21 +91,16 @@ export function buildGoldenRule6Matrix(chart, kc) {
   return rows;
 }
 
-// =========================================================================
-// 2. 3-TIER LONGEVITY CLASSIFIER, INFANT MORTALITY & CAUSE/PLACE OF DEATH
-//    (Kalamsa Ch. 3 & 6; Your True Horoscope Ch. 6; Key to Learn App. A)
-// =========================================================================
 export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS) {
   const ascSignIdx = chart.cusps[0].signIdx;
-  const lonSets = getLongevityHouseSets(ascSignIdx); // { modality, badhaka, life, maraka }
+  const lonSets = getLongevityHouseSets(ascSignIdx);
   const ascSSL = chart.cusps[0].ssl;
+  const c3SSL = chart.cusps[2].ssl;
   const c8SSL = chart.cusps[7].ssl;
 
-  const lifeEv = {
-    primary: 1,
-    supporting: lonSets.life.filter((h) => h !== 1),
-    negation: [...lonSets.maraka, 12],
-  };
+  const lifeEv1 = { primary: 1, supporting: lonSets.life.filter((h) => h !== 1), negation: [...lonSets.maraka, 12] };
+  const lifeEv3 = { primary: 3, supporting: lonSets.life.filter((h) => h !== 3), negation: [...lonSets.maraka, 12] };
+  const lifeEv8 = { primary: 8, supporting: lonSets.life.filter((h) => h !== 8), negation: [...lonSets.maraka, 12] };
   const deathEv = {
     primary: 8,
     supporting: [...lonSets.maraka, 12],
@@ -126,30 +110,34 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
     inauspicious: true,
   };
 
-  const ascLife = evalPlanetStrict(chart, kc, ascSSL, lifeEv);
-  const c8Life = evalPlanetStrict(chart, kc, c8SSL, { ...lifeEv, primary: 8, supporting: lonSets.life.filter((h) => h !== 8) });
-  const ascDeath = evalPlanetStrict(chart, kc, ascSSL, { ...deathEv, primary: 1 });
-  const c8Death = evalPlanetStrict(chart, kc, c8SSL, deathEv);
+  const ascLife = evalPlanetStrict(chart, kc, ascSSL, lifeEv1, { isPrimaryCuspSSL: true });
+  const c3Life = evalPlanetStrict(chart, kc, c3SSL, lifeEv3, { isPrimaryCuspSSL: true });
+  const c8Life = evalPlanetStrict(chart, kc, c8SSL, lifeEv8, { isPrimaryCuspSSL: true });
 
-  // 3-Tier Classification (Kalamsa Ch. 6):
-  // - Long (70+ yrs): Both Asc-SSL and 8th-SSL favour life-giving houses and neither is denied/strong death
-  // - Short (<36 yrs): Both Asc-SSL and 8th-SSL link strongly to Maraka/Badhaka/12 without life support
-  // - Medium (36-70 yrs): Mixed / partial support
-  let tier = 'MEDIUM (36–70 yrs)';
+  const ascDeath = evalPlanetStrict(chart, kc, ascSSL, { ...deathEv, primary: 1 }, { isPrimaryCuspSSL: true });
+  const c3Death = evalPlanetStrict(chart, kc, c3SSL, { ...deathEv, primary: 3 }, { isPrimaryCuspSSL: true });
+  const c8Death = evalPlanetStrict(chart, kc, c8SSL, deathEv, { isPrimaryCuspSSL: true });
+
+  const lifePassCount = [ascLife.pass, c3Life.pass, c8Life.pass].filter(Boolean).length;
+  const deathCount = [
+    ascLife.denied || ascDeath.pass,
+    c3Life.denied || c3Death.pass,
+    c8Life.denied || c8Death.pass,
+  ].filter(Boolean).length;
+
+  let tier = 'MEDIUM (33–66 yrs)';
   let tierStatus = 'OBSTRUCTED';
-  if (ascLife.pass && c8Life.pass && !ascDeath.pass) {
-    tier = 'LONG (70+ yrs)';
+  if (lifePassCount === 3 && deathCount === 0) {
+    tier = 'LONG (>66 yrs)';
     tierStatus = 'DIRECT';
-  } else if ((ascLife.denied || ascDeath.pass) && (c8Life.denied || c8Death.pass)) {
-    tier = 'SHORT (<36 yrs)';
+  } else if (deathCount === 3 || (deathCount >= 2 && lifePassCount === 0)) {
+    tier = 'SHORT (≤33 yrs)';
     tierStatus = 'DENIED';
-  } else if (ascLife.pass && !c8Death.pass) {
-    tier = 'LONG-MEDIUM (60–75+ yrs)';
+  } else if (lifePassCount >= 2 && deathCount === 0) {
+    tier = 'LONG (>66 yrs)';
     tierStatus = 'INDIRECT';
   }
 
-  // Infant Mortality Rule (Kalamsa Ch. 6 / YTH Ch. 6):
-  // Born in MD / AD / PD of joint co-rulers of Asc & 8th cusp strongly linked to Maraka/Badhaka/12
   const birthDasha = computeDashaAt(chart.utcMs, chart.planets.Mo.deg, chart.utcMs, dashaYearDays);
   const ascCoRulers = new Set([chart.cusps[0].rl, chart.cusps[0].stl, chart.cusps[0].sl, chart.cusps[0].ssl]);
   const c8CoRulers = new Set([chart.cusps[7].rl, chart.cusps[7].stl, chart.cusps[7].sl, chart.cusps[7].ssl]);
@@ -158,20 +146,37 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
   const birthMarakaCount = birthLords.filter((l) => evalPlanetStrict(chart, kc, l, deathEv).pass).length;
   const infantMortalityRisk = tier.startsWith('SHORT') && jointCoRulerCount >= 2 && birthMarakaCount >= 2;
 
-  // Unnatural / Violent Death Check (Kalamsa Ch. 6)
-  const c8Violent = Boolean(SIGNS[chart.cusps[7].signIdx]?.violent);
+  const c8All = new Set([...kc.analysis[c8SSL].inv, ...kc.analysis[c8SSL].com, ...kc.analysis[c8SSL].end]);
+  const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
+  const c8Links8and12 = c8All.has(8) && c8All.has(12);
+  const ascLinks8and12 = ascAll.has(8) && ascAll.has(12);
   const c8sslViolent = Boolean(SIGNS[chart.planets[c8SSL].signIdx]?.violent);
-  const unnaturalDeathFlag = c8Violent && c8sslViolent && c8Death.pass;
+  const c8sslStl = chart.planets[c8SSL].stl;
+  const c8sslStlViolent = Boolean(SIGNS[chart.planets[c8sslStl].signIdx]?.violent);
+  const c8Violent = c8sslViolent || c8sslStlViolent;
+  const unnaturalDeathFlag = c8Links8and12 && ascLinks8and12 && c8Violent;
 
-  // Cause & Place of Death Lookup (Kalamsa Ch. 3 & 6)
-  const deathPlanets = Array.from(new Set([c8SSL, chart.planets[c8SSL].stl, chart.planets[c8SSL].sl]));
+  const checkSuicideCusp = (p) => {
+    const a = kc.analysis[p];
+    const has1and8 = (a.inv.includes(1) && (a.inv.includes(8) || a.com.includes(8)))
+      || (a.inv.includes(8) && (a.inv.includes(1) || a.com.includes(1)));
+    const hasMarakaBadhaka = (a.com.includes(2) || a.com.includes(7) || a.com.includes(8)) && a.com.includes(lonSets.badhaka);
+    const essOk = a.end.includes(8) || a.end.includes(2) || a.end.includes(7) || a.end.includes(lonSets.badhaka);
+    return has1and8 && hasMarakaBadhaka && essOk;
+  };
+  const suicidePromise = checkSuicideCusp(ascSSL) && checkSuicideCusp(c8SSL);
+  const suicideAttemptFlag = kc.analysis[ascSSL].inv.includes(12) && kc.analysis[ascSSL].com.includes(8);
+
+  const deathPlanets = Array.from(new Set([c8SSL, c8sslStl, chart.planets[c8SSL].sl]));
   const causeModes = deathPlanets.map((p) => ({
     planet: p,
     mode: CAUSE_OF_DEATH_BY_PLANET[p]?.mode || '',
   }));
 
-  const c8SubHouses = Array.from(housesOf(kc, c8SSL, 'sub')).sort((a, b) => a - b);
-  const placeHints = (c8SubHouses.length ? c8SubHouses : [chart.planets[c8SSL].bhava]).map((h) => ({
+  const c8StlHousesSet = new Set();
+  kc.expandNode(c8sslStl).forEach((b) => housesOf(kc, b, 'star').forEach((h) => c8StlHousesSet.add(h)));
+  const c8StlHouses = Array.from(c8StlHousesSet).sort((a, b) => a - b);
+  const placeHints = (c8StlHouses.length ? c8StlHouses : [chart.planets[c8sslStl].bhava]).map((h) => ({
     house: h,
     place: PLACE_OF_DEATH_BY_HOUSE[h] || '',
   }));
@@ -182,10 +187,13 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
     lifeHouses: lonSets.life,
     marakaHouses: lonSets.maraka,
     ascSSL,
+    c3SSL,
     c8SSL,
     ascLife,
+    c3Life,
     c8Life,
     ascDeath,
+    c3Death,
     c8Death,
     tier,
     tierStatus,
@@ -195,32 +203,32 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
     infantMortalityRisk,
     c8Violent,
     c8sslViolent,
+    c8sslStlViolent,
+    c8Links8and12,
+    ascLinks8and12,
     unnaturalDeathFlag,
+    suicidePromise,
+    suicideAttemptFlag,
     causeModes,
     placeHints,
   };
 }
 
-// =========================================================================
-// 3. MEDICAL & DISEASE MODIFIERS (Kalamsa Ch. 9)
-//    Saturn=Chronic, Mars=Acute/Surgery, Mercury=Complicated, Ra/Ke=Undiagnosed
-//    Blood Disease: 5th/11th SSL -> 6 & 8
-//    Cancer Risk: Asc-SSL -> 6 + 8 + 12 simultaneously with Ra/Ju involvement
-// =========================================================================
 export function evaluateDiseaseDiagnostics(chart, kc) {
   const ascSSL = chart.cusps[0].ssl;
-  const c6SSL = chart.cusps[5].ssl;
   const c5SSL = chart.cusps[4].ssl;
+  const c6SSL = chart.cusps[5].ssl;
+  const c8SSL = chart.cusps[7].ssl;
+  const c9SSL = chart.cusps[8].ssl;
   const c11SSL = chart.cusps[10].ssl;
 
   const sickEv = { primary: 6, supporting: [1, 8, 12], negation: [5, 9, 11], inauspicious: true };
-  const ascSick = evalPlanetStrict(chart, kc, ascSSL, { ...sickEv, primary: 1, supporting: [6, 8, 12] });
-  const c6Sick = evalPlanetStrict(chart, kc, c6SSL, sickEv);
+  const ascSick = evalPlanetStrict(chart, kc, ascSSL, { ...sickEv, primary: 1, supporting: [6, 8, 12] }, { isPrimaryCuspSSL: true });
+  const c6Sick = evalPlanetStrict(chart, kc, c6SSL, sickEv, { isPrimaryCuspSSL: true });
 
-  // Collect planets driving the 1st and 6th cusps' interlink chains
   const involvedPlanets = Array.from(new Set([
-    ascSSL, chart.planets[ascSSL].stl, chart.planets[ascSSL].sl,
-    c6SSL, chart.planets[c6SSL].stl, chart.planets[c6SSL].sl,
+    ...kc.expandNode(ascSSL), ...kc.expandNode(chart.planets[ascSSL].stl), ...kc.expandNode(kc.analysis[ascSSL].effectiveSub),
+    ...kc.expandNode(c6SSL), ...kc.expandNode(chart.planets[c6SSL].stl), ...kc.expandNode(kc.analysis[c6SSL].effectiveSub),
   ]));
 
   const activeModifiers = involvedPlanets.map((p) => ({
@@ -228,31 +236,40 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
     ...(DISEASE_MODIFIER_BY_PLANET[p] || { tag: 'GENERAL', label: p, detail: '' }),
   }));
 
-  // Fix #9 — Tighter Kalamsa Ch. 9 Clinical Signatures (eliminates false-positive alerts on healthy Ascendants):
-  // (a) Blood Disease: 5th or 11th SSL links actively in Inv/Com to BOTH 6 and 8 (not passive end alone)
   const h5Active = new Set([...kc.analysis[c5SSL].inv, ...kc.analysis[c5SSL].com]);
   const h11Active = new Set([...kc.analysis[c11SSL].inv, ...kc.analysis[c11SSL].com]);
   const bloodDiseaseFlag = (h5Active.has(6) && h5Active.has(8)) || (h11Active.has(6) && h11Active.has(8));
 
-  // (b) Cancer Signature: Asc-SSL actively passes disease (ascSick.pass) AND links simultaneously to 6 + 8 + 12
-  //     WITH Ra or Ju active in [ascSSL, stl, sl, ssl] (excluding passive sign lord rl!)
+  const has6812 = (p) => {
+    const s = new Set([...kc.analysis[p].inv, ...kc.analysis[p].com, ...kc.analysis[p].end]);
+    return s.has(6) && s.has(8) && s.has(12);
+  };
   const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
-  const ascHas6812 = ascAll.has(6) && ascAll.has(8) && ascAll.has(12);
-  const ascActiveChain = [ascSSL, chart.planets[ascSSL].stl, chart.planets[ascSSL].sl, chart.planets[ascSSL].ssl];
-  const hasActiveRaOrJu = ascActiveChain.includes('Ra') || ascActiveChain.includes('Ju');
-  const cancerFlag = ascSick.pass && ascHas6812 && hasActiveRaOrJu;
+  const ascHas6812 = has6812(ascSSL);
+  const c6or8Has6812 = has6812(c6SSL) || has6812(c8SSL);
+  const activeChain = [
+    ascSSL, chart.planets[ascSSL].stl, chart.planets[ascSSL].sl, chart.planets[ascSSL].ssl,
+    c6SSL, c8SSL,
+  ];
+  const hasActiveRaOrJu = activeChain.includes('Ra') || activeChain.includes('Ju');
+  const cancerFlag = ascSick.pass && ascHas6812 && c6or8Has6812 && hasActiveRaOrJu;
 
-  // (c) Surgery / Acute Trauma Signature: Mars in 1st/6th chain + 8 & 12 linkage
+  const c9Inv = new Set(kc.analysis[c9SSL].inv);
+  const organTransplantFlag = (ascSick.pass || c6Sick.pass) && (c9Inv.has(6) || c9Inv.has(8) || c9Inv.has(12));
+
+  const ascEnd = new Set(kc.analysis[ascSSL].end);
+  const congenitalDefectFlag = kc.analysis[ascSSL].inv.includes(12)
+    && (ascEnd.has(6) || ascEnd.has(8) || ascEnd.has(12))
+    && !ascEnd.has(5) && !ascEnd.has(11);
+
   const hasMars = involvedPlanets.includes('Ma');
   const surgeryFlag = hasMars && (ascAll.has(8) || ascAll.has(12)) && (ascSick.pass || c6Sick.pass);
-
-  // (d) Chronic / Undiagnosed flags
   const chronicFlag = involvedPlanets.includes('Sa') && (ascSick.pass || c6Sick.pass);
   const undiagnosedFlag = (involvedPlanets.includes('Ra') || involvedPlanets.includes('Ke')) && (ascSick.pass || c6Sick.pass);
 
-  // Vulnerable Body Regions from 6th SSL & Asc SSL involved houses
-  const bodyHouses = Array.from(new Set([...kc.analysis[c6SSL].inv, ...kc.analysis[c6SSL].com])).sort((a, b) => a - b);
-  const vulnerableRegions = bodyHouses.slice(0, 5).map((h) => ({
+  const ascSubRegions = kc.analysis[ascSSL].com;
+  const bodyHouses = Array.from(new Set(ascSubRegions.length ? ascSubRegions : [...kc.analysis[c6SSL].inv, ...kc.analysis[c6SSL].com])).sort((a, b) => a - b);
+  const vulnerableRegions = bodyHouses.slice(0, 6).map((h) => ({
     house: h,
     region: BODY_PART_BY_HOUSE[h] || '',
   }));
@@ -260,6 +277,8 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
   return {
     ascSSL,
     c6SSL,
+    c8SSL,
+    c9SSL,
     c5SSL,
     c11SSL,
     ascSick,
@@ -267,6 +286,8 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
     activeModifiers,
     bloodDiseaseFlag,
     cancerFlag,
+    organTransplantFlag,
+    congenitalDefectFlag,
     surgeryFlag,
     chronicFlag,
     undiagnosedFlag,
@@ -274,9 +295,6 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
   };
 }
 
-// =========================================================================
-// 4. SERVICE-MATTER TABLES (Kalamsa Ch. 11 — 9 Scenarios)
-// =========================================================================
 export function evaluateServiceMatters(chart, kc) {
   return SERVICE_MATTER_SPECS.map((spec) => {
     const cuspSSL = chart.cusps[spec.cusp - 1].ssl;
@@ -291,26 +309,38 @@ export function evaluateServiceMatters(chart, kc) {
   });
 }
 
-// =========================================================================
-// 5. D15 FIX — RAID SUSCEPTIBILITY RULE (Your True Horoscope Ch. 4)
-//    Book rule: Asc-SSL & 12th-SSL (star -> 12, sub -> 8)
-//    + 10th-SSL (star -> 12) for Government Agency involvement
-//    (Fixes prior bug that erroneously tested the 7th cusp!)
-// =========================================================================
 export function evaluateRaidRuleD15(chart, kc) {
   const ascSSL = chart.cusps[0].ssl;
   const c12SSL = chart.cusps[11].ssl;
   const c10SSL = chart.cusps[9].ssl;
+  const fav12 = new Set([12, 2, 4, 8, 10]);
 
-  const checkStar12Sub8 = (p) => {
+  const checkRaidCusp = (p) => {
     const a = kc.analysis[p];
     const star12 = a.inv.includes(12);
     const sub8 = a.com.includes(8);
-    return { planet: p, star12, sub8, hit: star12 && sub8, inv: a.inv, com: a.com };
+    const star1 = a.inv.includes(1);
+    const sub12 = a.com.includes(12);
+    const row1 = star12 && sub8;
+    const row2 = star1 && sub12;
+    const endFav12 = a.end.some((h) => fav12.has(h));
+    return {
+      planet: p,
+      star12,
+      sub8,
+      star1,
+      sub12,
+      row1,
+      row2,
+      endFav12,
+      hit: row1 || row2,
+      inv: a.inv,
+      com: a.com,
+    };
   };
 
-  const ascCheck = checkStar12Sub8(ascSSL);
-  const c12Check = checkStar12Sub8(c12SSL);
+  const ascCheck = checkRaidCusp(ascSSL);
+  const c12Check = checkRaidCusp(c12SSL);
   const c10Star12 = kc.analysis[c10SSL].inv.includes(12);
 
   const raidEv = { primary: 12, supporting: [8, 10], negation: [5, 11], inauspicious: true };
@@ -325,9 +355,9 @@ export function evaluateRaidRuleD15(chart, kc) {
     c10SSL,
     c10Star12,
     c12StrictStatus: c12Strict.status,
-    verdict: highRisk ? 'DENIED' : moderateRisk ? 'OBSTRUCTED' : 'PASS',
+    verdict: highRisk ? 'HIGH_RISK' : moderateRisk ? 'MODERATE' : 'CLEAR',
     label: highRisk
-      ? 'HIGH RAID / GOVT SCRUTINY RISK (Asc/12th star→12, sub→8 + 10th star→12)'
+      ? 'HIGH RAID / GOVT SCRUTINY RISK (Asc/12th 12→8 or 1→12 + 10th star→12)'
       : moderateRisk
         ? 'MODERATE SCRUTINY INDICATOR'
         : 'CLEAR (No strict YTH Ch.4 Raid signature)',

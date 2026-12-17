@@ -79,6 +79,31 @@ export const STATUS_GUIDE = {
     meaning: 'Did not meet the required linkage, Essential SSL confirmation, or repetition rule for this event.',
     action: 'Skip this period/date and focus on PASS / DIRECT / INDIRECT matches.',
   },
+  WEAK_PROMISE: {
+    plain: 'Weak Promise (Node Precedence)',
+    meaning: 'Rahu/Ketu as Cusp SSL promises the event as itself, while a represented planet conflicts (Key to Learn Lesson 9 p. 74: Node takes precedence as weak promise).',
+    action: 'Event can occur with effort during strong consonant Dasha & Transit.',
+  },
+  HIGH_RISK: {
+    plain: 'High Risk Alert',
+    meaning: 'Strict YTH Ch. 4 adverse signature (e.g., Govt Raid: Asc/12th 12→8 or 1→12 + 10th→12) is active.',
+    action: 'Exercise heightened compliance and caution during matching Dasha & Transits.',
+  },
+  MODERATE: {
+    plain: 'Moderate Indicator',
+    meaning: 'Partial scrutiny or risk signature is present without full multi-cusp confirmation.',
+    action: 'Monitor timing clocks carefully.',
+  },
+  CLEAR: {
+    plain: 'Clear (No Adverse Signature)',
+    meaning: 'No strict adverse risk signature detected under the book criteria.',
+    action: 'No special alert required.',
+  },
+  ASCENDANT: {
+    plain: 'Ascendant (Aspect-Specific)',
+    meaning: 'Per Kalamsa Ch. 5 p. 120, generic 4/7/8/12 Rule 6 adversity is NOT applied to the Ascendant because houses 4, 7, 8, 12 carry distinct life meanings for Lagna.',
+    action: 'Evaluate Ascendant linkages per specific life topic instead.',
+  },
   NEUTRAL: {
     plain: 'Neutral Support',
     meaning: 'Links mainly to neutral houses (2, 6, or 10 from the involved cusp) without strong push or denial.',

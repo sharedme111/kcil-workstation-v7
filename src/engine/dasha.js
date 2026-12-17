@@ -1,5 +1,8 @@
-import { DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, getMsPerYear, norm360 } from '../ephemeris/constants.js';
-import { evalPlanetStrict } from './promise.js';
+import {
+  DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS,
+  getLongevityHouseSets, getMsPerYear, norm360,
+} from '../ephemeris/constants.js';
+import { evalIdentityStrict, evalPlanetStrict } from './promise.js';
 
 export function computeDashaAt(birthUtcMs, moonDeg, targetUtcMs, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
   const msPerYr = getMsPerYear(yearDays);
@@ -105,42 +108,78 @@ export function enumerateAntaraWindows(birthUtcMs, moonDeg, startDate, endDate, 
   return out;
 }
 
-/**
- * Rule 10 Sequential Dasha Screening + D8 Lesson 12 Node Alignment + D9 Same-Planet Repetition + Markesh Support
- */
+function resolveNodeConsonance(chart, kc, nodePlanet, ev, opts) {
+  const base = evalPlanetStrict(chart, kc, nodePlanet, ev, opts);
+  if (opts.markeshAll3 || opts.isTripleNodeSelf || base.status !== 'CONTRADICTORY_NODE') return base;
+  const passingProfile = base.profiles.find((pr) => pr.pass);
+  if (!passingProfile) return base;
+  return {
+    ...base,
+    status: passingProfile.status,
+    pass: true,
+    denied: false,
+    alignedRep: passingProfile.identity,
+    consonanceResolved: true,
+  };
+}
+
 export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 40) {
   const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
+  const isNode = (p) => p === 'Ra' || p === 'Ke';
   const out = [];
+
   for (const w of all) {
-    const tripleSelf = w.md === w.ad && w.ad === w.pd && (w.md === 'Ra' || w.md === 'Ke');
-    const repMDAD = w.md === w.ad;
+    const tripleSelf = w.md === w.ad && w.ad === w.pd && isNode(w.md);
+    const case1NodeNodeRep = w.md === w.ad && isNode(w.md) && !tripleSelf && kc.nodeReps(w.md).includes(w.pd);
+
+    const repMDAD = w.md === w.ad && !case1NodeNodeRep;
     const repADPD = w.ad === w.pd;
 
-    // D8 (P2): Lesson 12 Cases 2-4 — Node sub-period in a represented parent planet's period aligns with that parent
-    const adAlignRep = (!tripleSelf && (w.ad === 'Ra' || w.ad === 'Ke') && kc.nodeReps(w.ad).includes(w.md)) ? w.md : null;
-    const pdAlignRep = (!tripleSelf && (w.pd === 'Ra' || w.pd === 'Ke') && kc.nodeReps(w.pd).includes(w.ad))
+    const mdAlignRep = case1NodeNodeRep ? w.pd : null;
+    const adAlignRep = case1NodeNodeRep
+      ? w.pd
+      : (!tripleSelf && isNode(w.ad) && kc.nodeReps(w.ad).includes(w.md))
+        ? w.md
+        : null;
+    const pdAlignRep = (!tripleSelf && isNode(w.pd) && kc.nodeReps(w.pd).includes(w.ad))
       ? w.ad
-      : (!tripleSelf && (w.pd === 'Ra' || w.pd === 'Ke') && kc.nodeReps(w.pd).includes(w.md))
+      : (!tripleSelf && isNode(w.pd) && kc.nodeReps(w.pd).includes(w.md))
         ? w.md
         : null;
 
-    const mE = evalPlanetStrict(chart, kc, w.md, ev, { isTripleNodeSelf: tripleSelf, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: true });
-    const aE = evalPlanetStrict(chart, kc, w.ad, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true });
-    const pE = evalPlanetStrict(chart, kc, w.pd, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD, strictDashaEssential: true });
+    const mdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: mdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: true };
+    const adOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true };
+    const pdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD, strictDashaEssential: true };
+
+    let mE = evalPlanetStrict(chart, kc, w.md, ev, mdOpts);
+    let aE = evalPlanetStrict(chart, kc, w.ad, ev, adOpts);
+    let pE = evalPlanetStrict(chart, kc, w.pd, ev, pdOpts);
+
+    if (!ev.isDeath && isNode(w.md) && mE.status === 'CONTRADICTORY_NODE' && aE.pass) {
+      mE = resolveNodeConsonance(chart, kc, w.md, ev, mdOpts);
+    }
+    if (!ev.isDeath && isNode(w.ad) && aE.status === 'CONTRADICTORY_NODE' && !mE.denied && pE.pass) {
+      aE = resolveNodeConsonance(chart, kc, w.ad, ev, adOpts);
+    }
+    if (!ev.isDeath && isNode(w.pd) && pE.status === 'CONTRADICTORY_NODE' && aE.pass) {
+      pE = resolveNodeConsonance(chart, kc, w.pd, ev, pdOpts);
+    }
 
     const seqPass = ev.freq === 'rare'
       ? (mE.pass && aE.pass && pE.pass)
       : ev.freq === 'moderate'
         ? (!mE.denied && aE.pass && pE.pass)
         : (!mE.denied && !aE.denied && pE.pass);
+
     if (seqPass) {
       out.push({
         ...w,
         mStatus: mE.status,
         aStatus: aE.status,
         pStatus: pE.status,
-        adAligned: adAlignRep,
-        pdAligned: pdAlignRep,
+        mdAligned: mE.alignedRep || mdAlignRep,
+        adAligned: aE.alignedRep || adAlignRep,
+        pdAligned: pE.alignedRep || pdAlignRep,
       });
     }
     if (out.length >= limit) break;
@@ -148,26 +187,55 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
   return out;
 }
 
-/**
- * Markesh 4-Criteria Diagnostic (Kalamsa Ch. 13 / Your True Horoscope Ch. 5)
- */
 export function evaluateMarkeshCriteria(chart, kc, planet, deathEvent) {
-  const res = evalPlanetStrict(chart, kc, planet, deathEvent, { markeshAll3: true });
+  const lonSets = getLongevityHouseSets(chart.cusps[0].signIdx);
+  const badhaka = lonSets.badhaka;
+  const ev = deathEvent || {
+    primary: 8,
+    supporting: [1, 2, 7, 12, badhaka],
+    negation: lonSets.life.filter((h) => h !== 8 && h !== 1),
+    usesBadhaka: true,
+    isDeath: true,
+    inauspicious: true,
+  };
+
+  const keyCusps = [chart.cusps[0], chart.cusps[7], chart.cusps[badhaka - 1]];
+  const coRulerSet = new Set();
+  keyCusps.forEach((c) => ['rl', 'stl', 'sl', 'ssl'].forEach((k) => coRulerSet.add(c[k])));
+  const occ1or8 = new Set(PLANET_ORDER.filter((p) => chart.planets[p].bhava === 1 || chart.planets[p].bhava === 8));
+  const ids = kc.analysis[planet].identities;
+  const isCoRulerOrOccupant = ids.some((id) => coRulerSet.has(id) || occ1or8.has(id));
+
+  const c8SSL = chart.cusps[7].ssl;
+  const c8Occupants = PLANET_ORDER.filter((p) => chart.planets[p].bhava === 8);
+  const relatesTo8thSSL = kc.areRelated(planet, c8SSL) || c8Occupants.some((occ) => kc.areRelated(planet, occ));
+
+  const res = evalPlanetStrict(chart, kc, planet, ev, { markeshAll3: true });
   const a = kc.analysis[planet];
   const allH = new Set([...a.inv, ...a.com, ...a.end]);
-  const hasMaraka = [2, 7, 12, 8, chart.badhakaHouse].some((h) => allH.has(h));
-  const lacksRescue = !a.com.includes(5) && !a.com.includes(11);
+  const hasMaraka = [2, 7, 12, 8, badhaka].some((h) => allH.has(h));
+
+  const rescueHouses = [5, 11].filter((h) => h !== badhaka);
+  const lacksRescue = rescueHouses.every((h) => !a.com.includes(h));
+
+  const pd = chart.planets[planet];
+  const stellarCheck = evalIdentityStrict(chart, kc, planet, ev);
   const allIdentitiesPass = res.pass;
-  const violentSign = ['Ari', 'Tau', 'Leo', 'Sco', 'Sag', 'Cap'].includes(
-    ['Ari', 'Tau', 'Gem', 'Can', 'Leo', 'Vir', 'Lib', 'Sco', 'Sag', 'Cap', 'Aqu', 'Pis'][chart.planets[planet].signIdx]
-  );
+
+  const violentSign = Boolean(SIGNS[pd.signIdx]?.violent);
+  const qualified = isCoRulerOrOccupant && relatesTo8thSSL && allIdentitiesPass && hasMaraka;
+
   return {
     planet,
+    isCoRulerOrOccupant,
+    relatesTo8thSSL,
+    c8SSL,
     hasMaraka,
     lacksRescue,
     allIdentitiesPass,
+    stellarPass: stellarCheck.pass,
     violentSign,
-    qualified: res.pass && hasMaraka,
+    qualified,
     status: res.status,
   };
 }

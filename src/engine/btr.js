@@ -1,4 +1,6 @@
-import { DEFAULT_DASHA_YEAR_DAYS, SIGNS, TATTVA_TABLE, WEEKDAY_START_TATTVA } from '../ephemeris/constants.js';
+import {
+  DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, TATTVA_TABLE, WEEKDAY_START_TATTVA,
+} from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import {
   computeSunriseLocalMinutes, formatDateInTimezone, parseDateTimeUTC, resolveTzOffsetHours, shiftTimeStr,
@@ -10,50 +12,156 @@ import { computeDashaAt } from './dasha.js';
 import { castProgressedChart } from './progression.js';
 import { evalTransitPlanetL11 } from './transit.js';
 
-// D12 (P1): All 5 Mandatory Lesson 13 BTR Gates
+export function evaluateGenderGate(chart, kc, gender = 'M') {
+  const asc = chart.cusps[0];
+  const isMale = gender === 'M';
+  const maleSign = SIGNS[asc.signIdx].gender === 'M';
+  const arcHalfOk = isMale ? (maleSign === (asc.ssArcPct < 50)) : (maleSign !== (asc.ssArcPct < 50));
+
+  const ssl2 = chart.planets[asc.ssl].ssl;
+  const ssl2Expanded = kc.expandNode(ssl2);
+  const ssl2GenderOk = ssl2Expanded.some((p) => (SIGNS[chart.planets[p].signIdx].gender === 'M') === isMale);
+
+  const allPlanetsInNativeGenderSSL = PLANET_ORDER.every((p) => {
+    const pSsl = chart.planets[p].ssl;
+    return (SIGNS[chart.planets[pSsl].signIdx].gender === 'M') === isMale;
+  });
+  const ascSslP = chart.planets[asc.ssl];
+  const ascSslChainSameGender = [ascSslP.stl, ascSslP.sl, ascSslP.ssl].every(
+    (p) => (SIGNS[chart.planets[p].signIdx].gender === 'M') === isMale
+  );
+
+  const exceptionApplied = !arcHalfOk && (allPlanetsInNativeGenderSSL || ascSslChainSameGender);
+  const pass = arcHalfOk || exceptionApplied;
+
+  return {
+    pass,
+    arcHalfOk,
+    ssl2,
+    ssl2GenderOk,
+    exceptionApplied,
+  };
+}
+
 export function evaluateBtrGates(chart, kc, gender = 'M', tob = '12:00:00', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS) {
   const asc = chart.cusps[0];
   const mo = chart.planets.Mo;
+  const su = chart.planets.Su;
+
   const sig1710 = (p) => {
     const s = new Set([...kc.analysis[p].inv, ...kc.analysis[p].com]);
     return [1, 7, 10].some((h) => s.has(h));
   };
 
-  const g1 = [asc.rl, asc.stl, asc.sl, asc.ssl].filter(sig1710).length >= 2;
-  const g2 = kc.areRelated(asc.ssl, mo.stl);
-  const isMale = gender === 'M';
-  const maleSign = SIGNS[asc.signIdx].gender === 'M';
-  const g3 = isMale ? (maleSign === (asc.ssArcPct < 50)) : (maleSign !== (asc.ssArcPct < 50));
-  const ssl2 = chart.planets[asc.ssl].ssl;
-  const g3SSL2 = (SIGNS[chart.planets[ssl2].signIdx].gender === 'M') === isMale;
-  const g4 = [mo.rl, mo.stl, mo.sl, mo.ssl].filter(sig1710).length >= 2;
+  const ascLinksCount = [asc.rl, asc.stl, asc.sl, asc.ssl].filter(sig1710).length;
+  const ascSslA = kc.analysis[asc.ssl];
+  const ascSslLinks10 = ascSslA.inv.includes(10)
+    || ((ascSslA.inv.includes(1) || ascSslA.inv.includes(7)) && ascSslA.com.includes(10))
+    || (ascSslA.hasPS && ascSslA.cuspsDirect.includes(10));
+  const g1 = ascLinksCount >= 2 && ascSslLinks10;
+
+  const ascVirtuals = kc.getVirtualSSLs ? kc.getVirtualSSLs(1) : [];
+  const g2Direct = kc.areRelated(asc.ssl, mo.stl, { ascIsMoonAutoPass: true });
+  const g2Virtual = ascVirtuals.some((vp) => kc.areRelated(vp, mo.stl));
+  const g2 = g2Direct || g2Virtual;
+
+  const genderEval = evaluateGenderGate(chart, kc, gender);
+  const g3 = genderEval.pass;
+  const g3SSL2 = genderEval.ssl2GenderOk;
+
+  const moLords = [mo.rl, mo.stl, mo.sl, mo.ssl, mo.sukl, mo.pral].filter(Boolean);
+  const suLords = [su.rl, su.stl, su.sl, su.ssl].filter(Boolean);
+  const g4Moon = moLords.filter(sig1710).length >= 2;
+  const g4Sun = suLords.filter(sig1710).length >= 2;
+  const g4 = g4Moon && g4Sun;
+
   const bd = computeDashaAt(chart.utcMs, mo.deg, chart.utcMs, dashaYearDays);
-  const prH = new Set([...kc.analysis[bd.PrD].inv, ...kc.analysis[bd.PrD].com]);
-  const g5 = [1, 7, 10].filter((h) => prH.has(h)).length >= 2;
+  const prA = kc.analysis[bd.PrD];
+  const prH = new Set([...prA.inv, ...prA.com]);
+  const prDirectCusps = new Set(prA.cuspsDirect || []);
+  const g5 = [1, 7, 10].filter((h) => prH.has(h)).length >= 2
+    || [1, 7, 10].some((h) => prDirectCusps.has(h));
+
   const score = [g1, g2, g3, g4, g5].filter(Boolean).length;
   const [, mm, ss] = (tob || '00:00:00').split(':').map((v) => parseInt(v, 10) || 0);
   const isRounded = ss === 0 && mm % 5 === 0;
 
-  return { g1, g2, g3, g3SSL2, g4, g5, score, birthPrana: bd.PrD, ssl2, isRounded };
+  return {
+    g1, g1AscSslLinks10: ascSslLinks10,
+    g2, g2Direct, g2Virtual,
+    g3, g3SSL2, g3ArcHalfOk: genderEval.arcHalfOk, g3Exception: genderEval.exceptionApplied,
+    g4, g4Moon, g4Sun,
+    g5,
+    score,
+    birthPrana: bd.PrD,
+    ssl2: genderEval.ssl2,
+    isRounded,
+  };
 }
 
-// Helper: Evaluate a single life event across all 4 timing clocks on a candidate rectified chart
+export function evaluateGeneticalConnections(chart, kc, relativeMoonStars = {}) {
+  const RELATIVE_CUSP_MAP = [
+    { key: 'youngerSibling', label: 'Immediate Younger Co-born', cusp: 3 },
+    { key: 'mother', label: 'Mother', cusp: 4 },
+    { key: 'child1', label: 'First Child', cusp: 5 },
+    { key: 'spouse', label: 'First Marriage Partner', cusp: 7 },
+    { key: 'child2', label: 'Second Child', cusp: 7 },
+    { key: 'father', label: 'Father', cusp: 9 },
+    { key: 'child3', label: 'Third Child', cusp: 9 },
+    { key: 'elderSibling', label: 'Immediate Elder Co-born', cusp: 11 },
+  ];
+
+  const rows = [];
+  for (const spec of RELATIVE_CUSP_MAP) {
+    const moonStL = relativeMoonStars[spec.key];
+    if (!moonStL) continue;
+    const cuspSSL = chart.cusps[spec.cusp - 1].ssl;
+    const virtualSSLs = kc.getVirtualSSLs ? kc.getVirtualSSLs(spec.cusp) : [];
+    const directMatch = kc.areRelated(cuspSSL, moonStL);
+    const virtualMatch = virtualSSLs.some((vp) => kc.areRelated(vp, moonStL));
+    rows.push({
+      ...spec,
+      moonStL,
+      cuspSSL,
+      virtualSSLs,
+      directMatch,
+      virtualMatch,
+      pass: directMatch || virtualMatch,
+    });
+  }
+  const passedCount = rows.filter((r) => r.pass).length;
+  return { rows, passedCount, totalCount: rows.length, allPass: rows.length > 0 && passedCount === rows.length };
+}
+
 function checkEventOnCandidate(cChart, cKc, birth, candTob, ce, ayanMode, dashaYearDays) {
   const evObj = APPENDIX_B_EVENTS.find((e) => e.id === ce.eventId) || APPENDIX_B_EVENTS[0];
   const priOk = evalPlanetStrict(cChart, cKc, cChart.cusps[evObj.primary - 1].ssl, evObj, { isPrimaryCuspSSL: true }).pass;
-  const { utcMs } = parseDateTimeUTC(ce.date, '12:00:00', birth.tzName, birth.tzOverride);
+  const evTime = ce.time || '12:00:00';
+  const { utcMs } = parseDateTimeUTC(ce.date, evTime, birth.tzName, birth.tzOverride);
   const da = computeDashaAt(cChart.utcMs, cChart.planets.Mo.deg, utcMs, dashaYearDays);
-  const dashaOk = evalPlanetStrict(cChart, cKc, da.AD, evObj, { strictDashaEssential: true }).pass
-    && evalPlanetStrict(cChart, cKc, da.PD, evObj, { strictDashaEssential: true }).pass;
-  const pr = castProgressedChart(cChart, { ...birth, tob: candTob }, ce.date, '12:00:00', evObj.primary, dashaYearDays);
-  const progOk = evalPlanetStrict(pr.chart, pr.kc, da.AD, evObj).pass && evalPlanetStrict(pr.chart, pr.kc, da.PD, evObj).pass;
-  const tr = castChart({ ...birth, dob: ce.date, tob: '12:00:00' }, { ayanMode, rotateHouse: 1 });
+
+  const mdE = evalPlanetStrict(cChart, cKc, da.MD, evObj, { strictDashaEssential: true });
+  const adE = evalPlanetStrict(cChart, cKc, da.AD, evObj, { strictDashaEssential: true });
+  const pdE = evalPlanetStrict(cChart, cKc, da.PD, evObj, { strictDashaEssential: true });
+  const dashaOk = evObj.freq === 'rare'
+    ? (mdE.pass && adE.pass && pdE.pass)
+    : evObj.freq === 'moderate'
+      ? (!mdE.denied && adE.pass && pdE.pass)
+      : (!mdE.denied && !adE.denied && pdE.pass);
+
+  const pr = castProgressedChart(cChart, { ...birth, tob: candTob }, ce.date, evTime, evObj.primary, dashaYearDays);
+  const progAscOk = [pr.progAsc.rl, pr.progAsc.stl, pr.progAsc.sl, pr.progAsc.ssl]
+    .some((p) => evalPlanetStrict(cChart, cKc, p, evObj).pass);
+  const progOk = progAscOk
+    && evalPlanetStrict(pr.chart, pr.kc, da.AD, evObj).pass
+    && evalPlanetStrict(pr.chart, pr.kc, da.PD, evObj).pass;
+
+  const tr = castChart({ ...birth, dob: ce.date, tob: evTime }, { ayanMode, rotateHouse: 1 });
   const trRow = evalTransitPlanetL11(cChart, cKc, tr, evObj.inauspicious ? 'Sa' : 'Ju', evObj);
   const trOk = trRow.gatePass || (trRow.gate3 && trRow.excitationPass);
   return priOk && dashaOk && progOk && trOk;
 }
 
-// G4 (P1) + Safeguard #2: 5-Clock Multi-Event Calibration Sweep with Blind Holdout Validation
 export function runMultiEventCalibrationSweep(birth, opts = {}) {
   const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, rangeSec = 120, stepSec = 15 } = opts;
   const evs = birth.events || [];
@@ -88,7 +196,6 @@ export function runMultiEventCalibrationSweep(birth, opts = {}) {
   return rows;
 }
 
-// Fix #5: Sunrise-to-Sunrise Vedic Day Lord Helper (rolls over at local sunrise, NOT midnight!)
 export function computeVedicDayLord(dob, tob, lat, lon, tzOffsetHours) {
   const dayLords = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa'];
   const [y, mo, d] = dob.split('-').map(Number);
@@ -108,10 +215,6 @@ export function computeVedicDayLord(dob, tob, lat, lon, tzOffsetHours) {
   };
 }
 
-// Fix #5 + D13 (P2): 6-Level Live Ruling Planets at Astrologer's Judgment Location
-// - Uses formatDateInTimezone() (eliminates UTC-date / local-clock mixing!)
-// - Computes Day Lord strictly sunrise-to-sunrise (NOT midnight!)
-// - Includes YTH Ch. 3 AM/PM Band, Ranked RPs (SSSS->RL), D13 Indirect RPs & Retrograde RP Cautions
 export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayanMode = 'hourly') {
   const tzName = locationCtx.tzName || 'Asia/Kolkata';
   const tzOverride = locationCtx.tzOverride ?? '';
@@ -134,24 +237,22 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
   const moon = rpChart.planets.Mo;
   const sun = rpChart.planets.Su;
 
-  // YTH Ch. 3 AM/PM Band: modality of sign holding Star Lord of SSL of RP(Asc)
   const sslStl = rpChart.planets[asc.ssl].stl;
   const ampmModality = SIGNS[rpChart.planets[sslStl].signIdx].modality;
   const ampmBand = ampmModality === 'Movable'
-    ? 'Movable (Early / First Band)'
+    ? 'Movable Sign → 00:00 to 08:00 hrs'
     : ampmModality === 'Fixed'
-      ? 'Fixed (Middle / Steady Band)'
-      : 'Common (Late / Dual Band)';
+      ? 'Fixed Sign → 08:00 to 16:00 hrs'
+      : 'Common Sign → 16:00 to 24:00 hrs';
 
-  // Direct RPs ranked SSSS -> RL (strongest to weakest per YTH Ch. 3 & 5)
-  const rankedRPs = Array.from(new Set([
-    asc.pral, asc.sukl, asc.ssl, asc.sl, asc.stl, asc.rl,
-    moon.ssl, moon.sl, moon.stl, moon.rl,
-    sun.ssl, dayLord,
-  ]));
+  const rpAscSeries = [asc.pral, asc.sukl, asc.ssl, asc.sl, asc.stl, asc.rl];
+  const rpMoonSeries = [moon.pral, moon.sukl, moon.ssl, moon.sl, moon.stl, moon.rl];
+  const rpAscRanked = Array.from(new Set(rpAscSeries));
+  const rpMoonRanked = Array.from(new Set(rpMoonSeries));
+
+  const rankedRPs = Array.from(new Set([...rpAscRanked, ...rpMoonRanked]));
   const directSet = new Set(rankedRPs);
 
-  // D13: Indirect RP Qualification — planet qualifies if sitting in Star/Sub/SSL of a direct RP (and nodes via RL/StL reps)
   const indirectQualified = [];
   const allPlanets = Object.keys(rpChart.planets);
   for (const p of allPlanets) {
@@ -169,7 +270,6 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
     }
   }
 
-  // D13: Retrograde RP Caution (exclude Ra/Ke; flag true planets with speed < 0)
   const trueRetroPlanets = new Set(
     allPlanets.filter((p) => p !== 'Ra' && p !== 'Ke' && rpChart.planets[p]?.isRetrograde)
   );
@@ -189,11 +289,16 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
     sunriseStr,
     beforeSunrise,
     dayLord,
+    dayLordNote: 'Traditional 1st-School reference only (excluded from Khullar 2nd-School RPs per YTH p. 64)',
     asc,
     moon,
     sun,
     ampmModality,
     ampmBand,
+    rpAscSeries,
+    rpMoonSeries,
+    rpAscRanked,
+    rpMoonRanked,
     rankedRPs,
     indirectQualified,
     qualifiedAllRPs,
@@ -210,7 +315,6 @@ export function getMoon24hTransitions(birth, ayanMode = 'hourly') {
   });
 }
 
-// D11 Fix: Daily Sunrise-Based Tattva with Weekday Start & Corrected YTH Ch. 2 Sex Labels
 export function computeTattvaAtBirth(tob = '12:00:00', birth = null) {
   const [h, m, s] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
   const birthMins = h * 60 + m + s / 60;
@@ -233,25 +337,48 @@ export function computeTattvaAtBirth(tob = '12:00:00', birth = null) {
   const cyclePos = minsSinceSunrise % 90;
 
   let acc = 0;
-  let chosen = TATTVA_TABLE[startIdx];
+  let chosenIdx = startIdx;
   for (let i = 0; i < TATTVA_TABLE.length; i++) {
-    const t = TATTVA_TABLE[(startIdx + i) % TATTVA_TABLE.length];
+    const idx = (startIdx + i) % TATTVA_TABLE.length;
+    const t = TATTVA_TABLE[idx];
     if (cyclePos < acc + t.durationMin || i === TATTVA_TABLE.length - 1) {
-      chosen = t;
+      chosenIdx = idx;
       break;
     }
     acc += t.durationMin;
   }
+  const chosen = TATTVA_TABLE[chosenIdx];
+  const offsetInTattva = cyclePos - acc;
+
+  let subAcc = 0;
+  let antara = chosen;
+  for (let j = 0; j < TATTVA_TABLE.length; j++) {
+    const subT = TATTVA_TABLE[(chosenIdx + j) % TATTVA_TABLE.length];
+    const subDur = (chosen.durationMin * subT.durationMin) / 90;
+    if (offsetInTattva < subAcc + subDur || j === TATTVA_TABLE.length - 1) {
+      antara = { ...subT, subDurationMin: Number(subDur.toFixed(2)) };
+      break;
+    }
+    subAcc += subDur;
+  }
+
+  let derivedMins = (birthMins + (360 - sunriseMins)) % 1440;
+  if (derivedMins < 0) derivedMins += 1440;
+  const dH = String(Math.floor(derivedMins / 60)).padStart(2, '0');
+  const dM = String(Math.floor(derivedMins % 60)).padStart(2, '0');
+  const dS = String(Math.round((derivedMins % 1) * 60) % 60).padStart(2, '0');
 
   const srH = String(Math.floor(sunriseMins / 60) % 24).padStart(2, '0');
   const srM = String(Math.floor(sunriseMins % 60)).padStart(2, '0');
 
   return {
     ...chosen,
+    antaraTattva: antara,
     weekdayStart: startKey,
     sunriseStr: `${srH}:${srM}`,
+    derivedTimeStr: `${dH}:${dM}:${dS}`,
     minsSinceSunrise: Number(minsSinceSunrise.toFixed(1)),
-    offsetMin: Number((cyclePos - acc).toFixed(1)),
-    note: 'Simplified Nadi estimate using computed daily sunrise, weekday start & YTH Ch. 2 sexes (Earth=M, Air=F, Akash=M).',
+    offsetMin: Number(offsetInTattva.toFixed(2)),
+    note: 'Exact YTH Ch. 2 p. 22 Tattva & Antara-Tattva (Earth 6m M, Water 12m F, Fire 18m M, Air 24m F, Akash 30m M). Note: Khullar critiques Tattva on p. 31 as approximate only.',
   };
 }

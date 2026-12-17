@@ -366,16 +366,36 @@ export function analyticalPlanetsTrop(jdUT) {
   return out;
 }
 
-// Exact Placidus Cusp Solver from RAMC (verified < 0.08" vs KTAS SwissEph across ALL 12 cusps!)
+// Exact Placidus Cusp Solver from RAMC + v7.6 R-01 Polich-Page Topocentric Fallback above Polar Circle (66°33'39")
 export function computePlacidusFromRAMC(ramcDeg, geoLat, epsDeg) {
   const abovePolar = Math.abs(geoLat) > POLAR_CIRCLE_DEG;
-  const effLat = abovePolar ? Math.sign(geoLat) * 65.5 : geoLat;
   const ramcR = ramcDeg * DEG;
   const epsR = epsDeg * DEG;
-  const latR = effLat * DEG;
+  const latR = geoLat * DEG;
 
   const mc = norm360(Math.atan2(Math.sin(ramcR), Math.cos(ramcR) * Math.cos(epsR)) * RAD);
   const asc = norm360(Math.atan2(Math.cos(ramcR), -(Math.sin(ramcR) * Math.cos(epsR) + Math.tan(latR) * Math.sin(epsR))) * RAD);
+
+  // R-01 (Kalamsa Ch. 3 pp. 31-32): Above Polar Circle, compute true Polich-Page Topocentric houses
+  if (abovePolar) {
+    const topoCusp = (oaDeg, tanFactor) => {
+      const oaR = norm360(oaDeg) * DEG;
+      const tanPhi = tanFactor * Math.tan(latR);
+      return norm360(Math.atan2(Math.cos(oaR), -(Math.sin(oaR) * Math.cos(epsR) + tanPhi * Math.sin(epsR))) * RAD);
+    };
+    const c11 = topoCusp(ramcDeg + 30, 1 / 3);
+    const c12 = topoCusp(ramcDeg + 60, 2 / 3);
+    const c2 = topoCusp(ramcDeg + 120, 2 / 3);
+    const c3 = topoCusp(ramcDeg + 150, 1 / 3);
+    return {
+      abovePolar,
+      houseSystem: 'Topocentric (Polar Fallback — Polich-Page)',
+      cusps: [
+        asc, c2, c3, norm360(mc + 180), norm360(c11 + 180), norm360(c12 + 180),
+        norm360(asc + 180), norm360(c2 + 180), norm360(c3 + 180), mc, c11, c12,
+      ],
+    };
+  }
 
   const solveCusp = (offsetDeg, factor, isDiurnal) => {
     let ra = norm360(ramcDeg + offsetDeg);
@@ -402,7 +422,7 @@ export function computePlacidusFromRAMC(ramcDeg, geoLat, epsDeg) {
 
   return {
     abovePolar,
-    houseSystem: abovePolar ? 'Pseudo-Pole Placidus (Polar Fallback)' : 'Placidus',
+    houseSystem: 'Placidus',
     cusps: [
       asc, c2, c3, norm360(mc + 180), norm360(c11 + 180), norm360(c12 + 180),
       norm360(asc + 180), norm360(c2 + 180), norm360(c3 + 180), mc, c11, c12,

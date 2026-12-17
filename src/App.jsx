@@ -282,7 +282,7 @@ export default function App() {
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.5 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.6 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
@@ -301,7 +301,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.5
+                S.P. Khullar KCIL Workstation v7.6
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>

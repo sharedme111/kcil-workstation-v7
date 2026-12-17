@@ -1,82 +1,82 @@
-// Phase 2 S.P. Khullar Book Reference Tables:
-// - Golden Rule 6 Relative House Classification (Key to Learn Lesson 8)
-// - Cause / Mode of Death & Place of Death Tables (Kalamsa Ch. 3 & 6)
-// - Medical & Disease Modifiers + House-to-Body-Part Table (Kalamsa Ch. 9)
-// - Service-Matter Scenarios (Kalamsa Ch. 11)
+// v7.6 Strictly Book-Verified S.P. Khullar Reference Tables:
+// - Golden Rule 6 Relative House Classification (Key to Learn Lesson 6 p. 43 & Kalamsa Ch. 5 p. 118)
+// - Cause / Mode of Death & Place of Death Tables (Kalamsa Ch. 3 pp. 48-50 & Ch. 6 pp. 138-139)
+// - Medical & Disease Modifiers + House-to-Body-Part Table (Kalamsa Ch. 6 p. 136 & Ch. 9 pp. 206-217)
+// - Service-Matter Scenarios (Kalamsa Ch. 11 pp. 250-254 & Key to Learn App. B p. 282)
 
 export const GOLDEN_RULE_6_OFFSETS = {
-  favourable: [1, 3, 5, 9, 11],   // Relative 1st, 3rd, 5th, 9th, 11th from cusp X
-  neutral: [2, 6, 10],            // Relative 2nd, 6th, 10th from cusp X
-  unfavourable: [4, 7, 8, 12],    // Relative 4th, 7th, 8th, 12th from cusp X
+  favourable: [1, 3, 5, 9, 11],
+  neutral: [2, 6, 10],
+  unfavourable: [4, 7, 8, 12],
 };
 
-// Kalamsa Ch. 3 & 6: Planet -> Mode / Cause of Death
+// Kalamsa Ch. 3 pp. 48-49 & Ch. 6 p. 138: Planet ruling 8th SSL -> Nature / Cause of Death
 export const CAUSE_OF_DEATH_BY_PLANET = {
-  Su: { mode: 'Heart failure, high fever, sunstroke, burns, bone/cardiac arrest, authority/fire incident' },
-  Mo: { mode: 'Drowning, water/fluid imbalance, lung/respiratory failure, blood/mental distress' },
-  Ma: { mode: 'Accident, surgery, weapon/sharp injury, burns, explosions, sudden hemorrhage, violence' },
-  Me: { mode: 'Nervous breakdown, complicated/multi-system ailment, respiratory/skin/brain disorder' },
-  Ju: { mode: 'Liver/metabolic failure, tumour/growth, obesity/diabetes complications, peaceful natural decline' },
-  Ve: { mode: 'Renal/kidney failure, endocrine/reproductive disorder, overdose/poisoning, comfort-related decline' },
-  Sa: { mode: 'Chronic prolonged illness, wasting/degeneration, fall from height, paralysis, suffocation, old age' },
-  Ra: { mode: 'Sudden/undiagnosed cause, poison/toxins, epidemic/infection, strange accident, suicide/mysterious end' },
-  Ke: { mode: 'Mysterious/undetected ailment, surgical/septic complication, sudden stroke, electric/fall shock' },
+  Su: { mode: 'Due to fire, accident' },
+  Mo: { mode: 'Public place, drowning, shipwreck, public calamity' },
+  Ma: { mode: 'Sudden or violent death, may be due to weapon' },
+  Me: { mode: 'By a fall' },
+  Ju: { mode: 'Due to fever, damaged liver, pleasant death, over-production of fat' },
+  Ve: { mode: 'Due to indigestion, kidney failure' },
+  Sa: { mode: 'Due to chronic and lingering disease, painful death, death due to hunger' },
+  Ra: { mode: 'Due to poison, respiration problems, death in jail, degenerative/nervous disorders, mass catastrophes' },
+  Ke: { mode: 'Due to poison, respiration problems, death in jail, degenerative/neuro-muscular disorders, mass catastrophes' },
 };
 
-// Kalamsa Ch. 3 & 6: House -> Place of Death
+// Kalamsa Ch. 3 pp. 49-50 & Ch. 6 p. 139: House of Star Lord of 8th SSL -> Nature & Place of Death
 export const PLACE_OF_DEATH_BY_HOUSE = {
-  1: 'At home / birthplace or familiar surroundings',
-  2: 'At home / among family members',
-  3: 'During a short journey, transit, road, or sibling’s residence',
-  4: 'At own residence / home / vehicle / native place',
-  5: 'Place of recreation, theatre, public gathering, or child’s home',
-  6: 'Clinic, medical ward, workplace, or due to acute clinical treatment',
-  7: 'Away from home, partner’s residence, business trip, or public venue',
-  8: 'Sudden/isolated location, accident site, surgical theatre, or water body',
-  9: 'Long-distance travel, pilgrimage, foreign trip, or religious/academic place',
-  10: 'Workplace, office, public/official duty, or open public road',
-  11: 'Friend’s place, social gathering, or elder sibling’s residence',
-  12: 'Hospital, nursing home, confinement, asylum, or foreign land',
+  1: 'Generally at residence; may indicate due to self-efforts (suicide)',
+  2: 'Natural death (Maraka house)',
+  3: 'During journey or at a nearby place',
+  4: 'Generally at residence; may indicate due to self-efforts (suicide)',
+  5: 'May be during a ceremony',
+  6: 'Sickness, accident, operation, poison',
+  7: 'Natural death (Maraka house)',
+  8: 'Sickness, accident, operation, poison',
+  9: 'Long journey or unknown place (or Natural death if Badhaka for Fixed Asc)',
+  10: 'Generally at residence or at the workplace; may indicate suicide',
+  11: 'May be during a ceremony (or Natural death if Badhaka for Movable Asc)',
+  12: 'Sickness, accident, operation, poison — in hospital or far-off place',
 };
 
-// Kalamsa Ch. 9: Disease Modifiers by Planet
+// Kalamsa Ch. 9 pp. 207-208: Disease Modifiers by Planet
 export const DISEASE_MODIFIER_BY_PLANET = {
-  Sa: { tag: 'CHRONIC', label: 'Chronic / Prolonged / Degenerative', detail: 'Long-standing, slow-recovering, bones/joints/teeth/paralysis/obstruction.' },
-  Ma: { tag: 'ACUTE / SURGERY', label: 'Acute / Inflammatory / Surgical', detail: 'Sudden fever, cuts, burns, blood pressure, marrow, operations/surgery.' },
-  Me: { tag: 'COMPLICATED', label: 'Complicated / Nervous / Multi-Factor', detail: 'Nervous system, skin, speech, lungs, asthma, tricky/layered diagnosis.' },
-  Ra: { tag: 'UNDIAGNOSED', label: 'Undiagnosed / Unknown to Science / Toxic', detail: 'Mysterious onset, hidden malignancy, toxins, phobias, hard-to-diagnose.' },
-  Ke: { tag: 'UNDIAGNOSED', label: 'Undiagnosed / Sudden / Septic', detail: 'Obscure causes, viral/septic complications, sudden nerve/spine shocks.' },
-  Su: { tag: 'CARDIAC / HEAT', label: 'Cardiac / Fever / Vision / Vitality', detail: 'Heart, eyes, spine, bilious heat, bone vitality.' },
-  Mo: { tag: 'FLUID / MIND', label: 'Mental / Respiratory / Blood Fluids', detail: 'Lungs, cold/phlegm, emotional/sleep disturbance, blood plasma.' },
-  Ju: { tag: 'METABOLIC', label: 'Liver / Growth / Metabolic / Fat', detail: 'Liver, pancreas, diabetes, abnormal growths/tumours (esp. with Ra).' },
-  Ve: { tag: 'RENAL / ENDOCRINE', label: 'Kidney / Reproductive / Hormonal', detail: 'Kidneys, urinary tract, throat, endocrine/hormonal balance.' },
+  Sa: { tag: 'CHRONIC', label: 'Chronic / Lingering', detail: 'Disease becomes chronic; bones, teeth, joints, nails, skin, backbone.' },
+  Ma: { tag: 'ACUTE / SURGERY', label: 'Acute / Sudden / Operations', detail: 'Acute, sudden, painful; may cause operations; blood, muscles, fevers, inflammations.' },
+  Me: { tag: 'COMPLICATED', label: 'Complicated', detail: 'Disease gets complicated; nervous system, respiratory system, speech & hearing.' },
+  Ra: { tag: 'UNDIAGNOSED', label: 'Undiagnosed / Cancerous', detail: 'More often than not remains undiagnosed; respiratory/lung trouble, sharp acute pain, cancer.' },
+  Ke: { tag: 'UNDIAGNOSED', label: 'Undiagnosed / Obscure', detail: 'More often than not remains undiagnosed; acidity, enlarged spleen, cataract, hydroceles.' },
+  Su: { tag: 'CARDIAC / HEAT', label: 'Heart / Cardiovascular', detail: 'Heart or cardiovascular system, right eye, vitality, fevers.' },
+  Mo: { tag: 'FLUID / BLOOD', label: 'Fluids / Glands / Blood', detail: 'Body fluids, gland secretions, digestive juices, mucous membranes, blood.' },
+  Ju: { tag: 'METABOLIC / GROWTH', label: 'Liver / Tumours / Fat', detail: 'Liver, pancreas, sciatic nerve, excess growth like tumours & obesity (cancer with Ra).' },
+  Ve: { tag: 'RENAL / THROAT', label: 'Kidneys / Thyroid / Bladder', detail: 'Throat, thyroid gland, kidneys, bladder, vision.' },
 };
 
-// Kalamsa Ch. 9: House -> Primary Body Region
+// Kalamsa Ch. 6 p. 136 (Exact Table): House linked via Sub Lord of Ascendant SSL -> Body Part Prone to Sickness
 export const BODY_PART_BY_HOUSE = {
-  1: 'Head, brain, overall vitality',
-  2: 'Face, right eye, teeth, throat, speech',
-  3: 'Shoulders, arms, collarbone, ears, respiratory tubes',
-  4: 'Chest, lungs, heart, ribcage',
-  5: 'Upper abdomen, stomach, liver, heart rhythm, blood',
-  6: 'Intestines, lower abdomen, kidneys, clinical disease onset',
-  7: 'Lower back, pelvis, urinary/reproductive organs',
-  8: 'Chronic/incurable/surgical zone, excretory/pelvic deep organs',
-  9: 'Hips, thighs, arterial circulation',
-  10: 'Knees, joints, skeletal frame',
-  11: 'Calves, ankles, left ear, blood circulation',
-  12: 'Feet, left eye, sleep/lymphatic system, hospitalisation',
+  1: 'Head, brain, hair, skin, upper part of face',
+  2: 'Face, mouth, cheeks, eyes, throat, tongue, chin, teeth',
+  3: 'Throat, neck, shoulders, arms, upper part of chest, ears, nervous system, thymus gland, trachea',
+  4: 'Chest, heart, lungs, arteries, diaphragm, portion above stomach',
+  5: 'Abdomen, liver, gall bladder, spleen, heart, intestines',
+  6: 'Large intestines, kidneys, anus',
+  7: 'Uterus, bladder, urinary organs',
+  8: 'External genitals, seminal vesicles, scrotum',
+  9: 'Hips, groin, femoral arteries, thighs',
+  10: 'Knees, spinal cord, popliteal fossa',
+  11: 'Legs, left ear, left hand, tibia, and calf muscles',
+  12: 'Feet, left side sex organs, left eye, heel, sole',
 };
 
-// Kalamsa Ch. 11: Service-Matter Reference Matrix (9 Scenarios)
+// v7.6 R-28 Fix (Exact Kalamsa Ch. 11 pp. 250-254 & Key to Learn App. B p. 282)
 export const SERVICE_MATTER_SPECS = [
-  { id: 'svc_transfer_a', name: 'Transfer Type A — Local / Same City', cusp: 10, primary: 10, supporting: [3, 11], negation: [8, 12], rule: '10th SSL → 3 & 11 (without 9/12)' },
-  { id: 'svc_transfer_b', name: 'Transfer Type B — Distant / Outstation', cusp: 10, primary: 10, supporting: [3, 9, 12], negation: [2, 4, 11], rule: '10th SSL → 3, 9, 12' },
-  { id: 'svc_transfer_c', name: 'Transfer Type C — Promotion / Foreign Posting', cusp: 10, primary: 10, supporting: [3, 9, 11, 12], negation: [5, 8], rule: '10th SSL → 3, 9, 11, 12' },
-  { id: 'svc_suspension', name: 'Suspension from Service', cusp: 6, primary: 6, supporting: [8, 12], negation: [2, 11], inauspicious: true, rule: '6th/10th SSL → 8 & 12 (with 5/9 obstruction)' },
-  { id: 'svc_reinstatement', name: 'Reinstatement in Service', cusp: 6, primary: 6, supporting: [2, 10, 11], negation: [5, 8, 12], rule: '6th SSL → 2, 10, 11' },
-  { id: 'svc_retire_normal', name: 'Normal Retirement (Superannuation)', cusp: 10, primary: 10, supporting: [5, 9, 12], negation: [2, 6, 11], rule: '10th SSL → 5, 9, 12' },
-  { id: 'svc_retire_vol', name: 'Voluntary Retirement (VRS)', cusp: 10, primary: 10, supporting: [3, 5, 9, 12], negation: [2, 6, 11], rule: '10th SSL → 3, 5, 9, 12' },
-  { id: 'svc_retire_comp', name: 'Compulsory / Forced Retirement', cusp: 10, primary: 10, supporting: [5, 8, 9, 12], negation: [2, 6, 11], inauspicious: true, rule: '10th SSL → 5, 8, 9, 12' },
-  { id: 'svc_job_change', name: 'Change of Job / Employer Switch', cusp: 6, primary: 6, supporting: [3, 10, 12], negation: [2, 5, 8], rule: '6th/3rd SSL → 3, 10, 12 (with 2/11 for gain)' },
+  { id: 'svc_transfer_a', name: 'Transfer Table A — Transfer with Promotion', cusp: 10, primary: 10, supporting: [2, 3, 11, 12], negation: [5, 8, 9], rule: 'Kalamsa p.251 Table A: Star 10/11 → Sub 2, 3 or 12, 11' },
+  { id: 'svc_transfer_b', name: 'Transfer Table B — Routine Transfer', cusp: 10, primary: 10, supporting: [3, 12], negation: [4, 8], rule: 'Kalamsa p.251 Table B: Star 6 or 10 → Sub 3, 12' },
+  { id: 'svc_transfer_c', name: 'Transfer Table C — Transfer due to Punishment', cusp: 10, primary: 10, supporting: [3, 8, 12], negation: [2, 11], inauspicious: true, rule: 'Kalamsa pp.251-252 Table C: Star 6 or 10 → Sub 3, 8, 12 (S/P in 8)' },
+  { id: 'svc_suspension', name: 'Suspension in Service', cusp: 10, primary: 10, supporting: [5, 6, 8, 9], bracketed: [8], negation: [2, 11], inauspicious: true, rule: 'Kalamsa p.252 (10→8,9 / 8→9) & App.B p.282 (10→5,6(8))' },
+  { id: 'svc_reinstatement', name: 'Reinstatement in Service (Joining Job)', cusp: 6, primary: 6, supporting: [2, 10], negation: [5, 8, 9, 12], rule: 'Kalamsa p.253: Same as Joining Job (2, 6, 10)' },
+  { id: 'svc_retire_normal', name: 'Retirement (Superannuation)', cusp: 10, primary: 10, supporting: [5, 9], negation: [2, 6, 11], rule: 'Key to Learn App.B p.282: 10th SSL → 5, 9' },
+  { id: 'svc_retire_vol', name: 'Voluntary Retirement (VRS)', cusp: 10, primary: 10, supporting: [1, 5, 9], negation: [2, 6, 11], rule: 'App.B p.282 (1,5,9) & Kalamsa p.254 (6/10 → 5,9)' },
+  { id: 'svc_retire_comp', name: 'Compulsory Retirement / Removal', cusp: 10, primary: 10, supporting: [5, 9, 8], bracketed: [8], negation: [2, 6, 11], inauspicious: true, rule: 'Key to Learn App.B p.282: 10th SSL → 5, 9 (8)' },
+  { id: 'svc_job_change', name: 'Change of Job (Leave 1,5,9 / Join 2,6,10)', cusp: 6, primary: 6, supporting: [2, 10, 11], negation: [5, 8, 9], rule: 'Kalamsa pp.253-254: Leave 1,5,9; Join 2,6,10 (beneficial 6/10→2,11)' },
 ];

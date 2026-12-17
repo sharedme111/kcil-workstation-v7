@@ -27,9 +27,14 @@ export function StatusBadge({ status, dark = false, showPlain = false }) {
     PASS: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     DIRECT: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     INDIRECT: 'bg-indigo-100 text-indigo-800 border-indigo-300',
+    WEAK_PROMISE: 'bg-teal-100 text-teal-800 border-teal-300',
     OBSTRUCTED: 'bg-amber-100 text-amber-800 border-amber-300',
+    MODERATE: 'bg-amber-100 text-amber-800 border-amber-300',
     CONTRADICTORY_NODE: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300',
     DENIED: 'bg-rose-100 text-rose-800 border-rose-300',
+    HIGH_RISK: 'bg-rose-100 text-rose-800 border-rose-300',
+    CLEAR: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    ASCENDANT: 'bg-sky-100 text-sky-800 border-sky-300',
     NEUTRAL: 'bg-slate-100 text-slate-700 border-slate-300',
     FAIL: 'bg-slate-100 text-slate-600 border-slate-300',
   };
@@ -37,9 +42,14 @@ export function StatusBadge({ status, dark = false, showPlain = false }) {
     PASS: 'bg-emerald-950/70 text-emerald-300 border-emerald-700',
     DIRECT: 'bg-emerald-950/70 text-emerald-300 border-emerald-700',
     INDIRECT: 'bg-indigo-950/70 text-indigo-300 border-indigo-700',
+    WEAK_PROMISE: 'bg-teal-950/70 text-teal-300 border-teal-700',
     OBSTRUCTED: 'bg-amber-950/70 text-amber-300 border-amber-700',
+    MODERATE: 'bg-amber-950/70 text-amber-300 border-amber-700',
     CONTRADICTORY_NODE: 'bg-fuchsia-950/70 text-fuchsia-300 border-fuchsia-700',
     DENIED: 'bg-rose-950/70 text-rose-300 border-rose-700',
+    HIGH_RISK: 'bg-rose-950/70 text-rose-300 border-rose-700',
+    CLEAR: 'bg-emerald-950/70 text-emerald-300 border-emerald-700',
+    ASCENDANT: 'bg-sky-950/70 text-sky-300 border-sky-700',
     NEUTRAL: 'bg-slate-800 text-slate-200 border-slate-600',
     FAIL: 'bg-slate-800 text-slate-300 border-slate-600',
   };
@@ -63,7 +73,7 @@ export function InfoTip({ label, tip, className = '' }) {
 
 
 // Reusable Searchable & House-Grouped 115-Event Combobox (replaces unsearchable flat <select> everywhere!)
-export function EventPicker({ value, onChange, darkMode = false, compact = false, placeholder = 'Search 115 topics (e.g. marriage, job, H10)...' }) {
+export function EventPicker({ value, onChange, darkMode = false, compact = false, placeholder = 'Search 125 topics (e.g. marriage, job, H10)...' }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const { cardCls, inputCls, mutedCls } = getThemeTokens(darkMode);

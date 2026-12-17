@@ -40,7 +40,7 @@ export default function MatchHoraryTab({
     });
   }, [chart, kc, partnerChart, partnerKc, selectedEvent, birth.gender, partnerBirth.gender, dashaYearDays, rpNow]);
 
-  const twinsRes = useMemo(() => compareTwins(chart, partnerChart, kc, partnerKc), [chart, partnerChart, kc, partnerKc]);
+  const twinsRes = useMemo(() => compareTwins(chart, partnerChart, kc, partnerKc, birth.gender, partnerBirth.gender), [chart, partnerChart, kc, partnerKc, birth.gender, partnerBirth.gender]);
 
   const horaryData = useMemo(
     () => castHoraryChart(horLoc, rpNow, horaryMode, horaryNum, selectedEvent, ayanMode, birth.gender || 'M'),
@@ -155,18 +155,21 @@ export default function MatchHoraryTab({
           <h3 className="font-extrabold text-sm">7-Step Horoscope Matchmaking (Kalamsa Ch. 10 — {matchRes.passedCount}/7 Pass)</h3>
           <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{explainMatchSummary(matchRes)}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 1 — All 4 RPs Cross-Link:</b> <StatusBadge status={matchRes.step1 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 1 — RPs Link 5/7/11 (not 1/6/10):</b> <StatusBadge status={matchRes.step1 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
-              <b>Step 2 — Individual 7th Promise:</b>{' '}
+              <b>Step 2 — Asc SSL &amp; 7th Promise:</b>{' '}
               <StatusBadge status={matchRes.aMar.status} dark={darkMode} /> / <StatusBadge status={matchRes.bMar.status} dark={darkMode} />
             </div>
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 3 — Mutual 7th SSL Link (D4):</b> <StatusBadge status={matchRes.step3 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
-              <b>Step 4 — Divorce Guard (H7):</b> <StatusBadge status={matchRes.step4 ? 'PASS' : 'FAIL'} dark={darkMode} />
-              <div className={`text-[10px] mt-1 ${mutedCls}`}>A:{matchRes.aDiv.status} • B:{matchRes.bDiv.status}</div>
+              <b>Step 3 — 7th SSL ↔ Partner Moon Star:</b> <StatusBadge status={matchRes.step3 ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <div className={`text-[10px] mt-1 ${mutedCls}`}>A→B: {matchRes.c7AToMoonB ? '✓' : '✗'} • B→A: {matchRes.c7BToMoonA ? '✓' : '✗'}</div>
             </div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
-              <b>Step 5 — Progeny (D14: A=H{matchRes.progenyCuspA}, B=H{matchRes.progenyCuspB}):</b> <StatusBadge status={matchRes.step5 ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <b>Step 4 — 7th Co-Rulers ↔ Asc + Divorce Guard:</b> <StatusBadge status={matchRes.step4 ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <div className={`text-[10px] mt-1 ${mutedCls}`}>Asc A→B:{matchRes.c7ARevealsAscB ? '✓' : '✗'} B→A:{matchRes.c7BRevealsAscA ? '✓' : '✗'} • Div A:{matchRes.aDiv.status}/B:{matchRes.bDiv.status}</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}>
+              <b>Step 5 — Potency &amp; Progeny (Both 5th Cusp):</b> <StatusBadge status={matchRes.step5 ? 'PASS' : 'FAIL'} dark={darkMode} />
               <div className={`text-[10px] mt-1 ${mutedCls}`}>A:{matchRes.aProg.status} • B:{matchRes.bProg.status}</div>
             </div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
@@ -208,7 +211,7 @@ export default function MatchHoraryTab({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>Common Moon Star</span><StatusBadge status={twinsRes.commonMoonStar ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
             <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>Distinct Asc SSL/Suk</span><StatusBadge status={twinsRes.distinctAscSSL || twinsRes.distinctAscSuk ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
-            <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>3rd/11th ↔ Co-Twin Asc</span><StatusBadge status={twinsRes.siblingCuspLinked ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>YTH Ch.6 (E:1→3 &amp; 3↔Mo; Y:11→1 &amp; 11↔Mo)</span><StatusBadge status={twinsRes.siblingCuspLinked ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
             <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>Diverging Cusps</span><b>{twinsRes.cuspDiffs.length}/12</b></div>
           </div>
         </div>

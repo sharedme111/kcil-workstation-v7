@@ -59,7 +59,7 @@ describe('v7.5 High-Severity Usability Fixes', () => {
     expect(s3.updated).toBe(true);
   });
 
-  it('Fix #5 & #6: validates 24-hr times strictly, clamps Horary # to 1..2193, and groups 115 events across 12 houses', () => {
+  it('Fix #5 & #6: validates 24-hr times strictly, clamps Horary # to 1..2193, and groups all 125 audited events across 12 houses', () => {
     expect(isValidTimeStr('14:30:00')).toBe(true);
     expect(isValidTimeStr('9:05')).toBe(true);
     expect(isValidTimeStr('25:99:00')).toBe(false);
@@ -75,6 +75,7 @@ describe('v7.5 High-Severity Usability Fixes', () => {
     const grouped = groupEventsByHouse(APPENDIX_B_EVENTS);
     expect(grouped).toHaveLength(12);
     const total = grouped.reduce((acc, g) => acc + g.items.length, 0);
-    expect(total).toBe(115);
+    expect(total).toBe(APPENDIX_B_EVENTS.length);
+    expect(total).toBe(125);
   });
 });

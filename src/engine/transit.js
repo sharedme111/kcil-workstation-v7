@@ -1,10 +1,10 @@
 import { DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
+import { formatDateInTimezone } from '../ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
 import { computeDashaAt } from './dasha.js';
 
-// D5 + G2 (P1): Strict Lesson 11 Transit AND-Cascade (Sign -> Star -> Sub -> SSL) + Primary SSL Excitation
 export function evalTransitPlanetL11(natalChart, natalKc, trChart, pCode, ev) {
   const tp = trChart.planets[pCode];
   const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, natalChart.badhakaHouse])) : ev.supporting;
@@ -13,8 +13,10 @@ export function evalTransitPlanetL11(natalChart, natalKc, trChart, pCode, ev) {
 
   const qualifies = (lord, level) => {
     if (evalPlanetStrict(natalChart, natalKc, lord, ev).pass) return true;
-    const hSet = natalKc.housesOf(lord, level);
-    for (const h of hSet) if (relPos.has(h)) return true;
+    for (const x of natalKc.expandNode(lord)) {
+      const hSet = natalKc.housesOf(x, level);
+      for (const h of hSet) if (relPos.has(h)) return true;
+    }
     return false;
   };
 
@@ -25,38 +27,47 @@ export function evalTransitPlanetL11(natalChart, natalKc, trChart, pCode, ev) {
   const gate3 = rlPass && stlPass && slPass;
   const gatePass = rlPass && stlPass && slPass && sslPass;
 
-  // G2 Excitation: Transit planet's Sign/Star/Sub/SSL excites Primary Cusp SSL while Sign Gate passes
   const excitationLinked = [tp.rl, tp.stl, tp.sl, tp.ssl].some((l) => natalKc.areRelated(l, priSSL));
-  const excitationPass = rlPass && excitationLinked;
+  let excitationPass = rlPass && excitationLinked;
 
-  return { pCode, tp, rlPass, stlPass, slPass, sslPass, gate3, gatePass, excitationPass };
+  let saturnDeathSignOk = true;
+  if (ev.isDeath && pCode === 'Sa') {
+    const c8 = natalChart.cusps[7];
+    const cBad = natalChart.cusps[natalChart.badhakaHouse - 1];
+    const deathSignCoRulers = new Set([c8.rl, c8.stl, c8.sl, c8.ssl, cBad.rl, cBad.stl, cBad.sl, cBad.ssl]);
+    saturnDeathSignOk = natalKc.expandNode(tp.rl).some(
+      (r) => deathSignCoRulers.has(r) || natalKc.areRelated(r, c8.ssl)
+    );
+    excitationPass = excitationPass && saturnDeathSignOk;
+  }
+
+  return { pCode, tp, rlPass, stlPass, slPass, sslPass, gate3, gatePass, excitationPass, saturnDeathSignOk };
 }
 
-// Phase 2 Full Zero-Longevity Validation (Key to Learn Appendix A — 3 Gates):
-// Gate 1: Death-day Moon Star Lord related to Natal 8th SSL (or Asc SSL)
-// Gate 2: Event Ascendant co-ruled by natal 8th/Asc co-rulers
-// Gate 3: Active period lords (MD/AD/PD) linked to 1, 8, 2, 7, or Badhaka
 export function evaluateZeroLongevity(natalChart, natalKc, trChart, activeDasha = null) {
+  const trKc = analyzeKhullarChart(trChart);
   const eighthSSL = natalChart.cusps[7].ssl;
   const ascSSL = natalChart.cusps[0].ssl;
   const trMoonStL = trChart.planets.Mo.stl;
   const trAsc = trChart.cusps[0];
   const trAscSSL = trAsc.ssl;
+  const tr8thSSL = trChart.cusps[7].ssl;
 
-  // Gate 1: Moon Star Lord <-> 8th SSL
   const moonMatch = natalKc.areRelated(eighthSSL, trMoonStL);
 
-  // Gate 2: Event Ascendant co-rulers match natal Asc / 8th co-rulers
   const natalKeyRulers = new Set([
     natalChart.cusps[0].rl, natalChart.cusps[0].stl, natalChart.cusps[0].sl, ascSSL,
     natalChart.cusps[7].rl, natalChart.cusps[7].stl, natalChart.cusps[7].sl, eighthSSL,
   ]);
   const evAscCoRulers = [trAsc.rl, trAsc.stl, trAsc.sl, trAsc.ssl];
-  const ascMatch = evAscCoRulers.filter((r) => natalKeyRulers.has(r)).length >= 2
+  const natalAscOverlap = evAscCoRulers.filter((r) => natalKc.expandNode(r).some((x) => natalKeyRulers.has(x))).length >= 2
     || natalKc.areRelated(trAscSSL, eighthSSL)
     || natalKc.areRelated(trAscSSL, ascSSL);
+  const deathAscMoonMatch = trKc.areRelated(trAsc.sl, trMoonStL) || trKc.areRelated(trAscSSL, trMoonStL);
+  const ascMatch = natalAscOverlap && deathAscMoonMatch;
 
-  // Gate 3: Active period lords (MD, AD, PD) linked to 1, 8, 2, 7, or Badhaka
+  const death8thMatch = trKc.areRelated(tr8thSSL, trMoonStL);
+
   const zlHouses = new Set([1, 8, 2, 7, natalChart.badhakaHouse]);
   let periodLordsMatch = false;
   let periodLordsChecked = [];
@@ -71,20 +82,32 @@ export function evaluateZeroLongevity(natalChart, natalKc, trChart, activeDasha 
     periodLordsMatch = periodLordsChecked.length > 0 && periodLordsChecked.every((x) => x.ok);
   }
 
+  const trZlHouses = new Set([1, 8, 2, 7, trChart.badhakaHouse]);
+  const trMoonLords = Array.from(new Set([trChart.planets.Mo.rl, trChart.planets.Mo.stl, trChart.planets.Mo.sl, trChart.planets.Mo.ssl]));
+  const deathChartMoonCoRulersMatch = trMoonLords.filter((l) => {
+    const a = trKc.analysis[l];
+    const allH = new Set([...(a?.inv || []), ...(a?.com || []), ...(a?.end || [])]);
+    return Array.from(allH).filter((h) => trZlHouses.has(h)).length >= 2;
+  }).length >= 2;
+
   return {
     eighthSSL,
+    tr8thSSL,
     trMoonStL,
     trAscSSL,
     moonMatch,
+    natalAscOverlap,
+    deathAscMoonMatch,
     ascMatch,
+    death8thMatch,
     periodLordsMatch,
+    deathChartMoonCoRulersMatch,
     periodLordsChecked,
     triggered: moonMatch,
-    fullTriggered: moonMatch && ascMatch && (activeDasha ? periodLordsMatch : true),
+    fullTriggered: moonMatch && ascMatch && death8thMatch && deathChartMoonCoRulersMatch && (activeDasha ? periodLordsMatch : true),
   };
 }
 
-// Kalamsa Ch. 13 Nadi Dispositor Conjunction: exact same Sign-Star-Sub-SSL arc between transiting & natal planets
 export function evaluateNadiConjunctions(natalChart, trChart) {
   const hits = [];
   for (const tpCode of PLANET_ORDER) {
@@ -93,9 +116,26 @@ export function evaluateNadiConjunctions(natalChart, trChart) {
       const np = natalChart.planets[npCode];
       if (tp.rl === np.rl && tp.stl === np.stl && tp.sl === np.sl && tp.ssl === np.ssl) {
         hits.push({
+          type: 'transit-natal',
           transitPlanet: tpCode,
           natalPlanet: npCode,
           arc: `${tp.sign.slice(0, 3)} (${tp.rl}-${tp.stl}-${tp.sl}-${tp.ssl})`,
+        });
+      }
+    }
+  }
+  for (let i = 0; i < PLANET_ORDER.length; i++) {
+    for (let j = i + 1; j < PLANET_ORDER.length; j++) {
+      const p1 = PLANET_ORDER[i];
+      const p2 = PLANET_ORDER[j];
+      const t1 = trChart.planets[p1];
+      const t2 = trChart.planets[p2];
+      if (t1.rl === t2.rl && t1.stl === t2.stl && t1.sl === t2.sl && t1.ssl === t2.ssl) {
+        hits.push({
+          type: 'transit-transit',
+          transitPlanet: p1,
+          natalPlanet: p2,
+          arc: `${t1.sign.slice(0, 3)} (${t1.rl}-${t1.stl}-${t1.sl}-${t1.ssl})`,
         });
       }
     }
@@ -146,8 +186,6 @@ export function evaluateTransitDay(natalChart, natalKc, birth, dateStr, timeStr,
   };
 }
 
-// Fix #7 + D5 + G2: 4x/Day Intraday Stage 5 Scanner (00:00, 06:00, 12:00, 18:00) across Full PD Window (up to 365 days)
-// Eliminates Nyquist aliasing when Moon crosses Nakshatra boundaries or Sun crosses Sub boundaries intraday!
 export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) {
   if (!win) return { hits: [], lagnaHits: [], scannedDays: 0, totalWindowDays: 0 };
   const {
@@ -166,7 +204,7 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
 
   for (let d = 0; d <= span; d++) {
     const dayBaseMs = win.startMs + d * 86400000;
-    const dateStr = new Date(dayBaseMs).toISOString().slice(0, 10);
+    const { dob: dateStr } = formatDateInTimezone(new Date(dayBaseMs), birth.tzName || 'Asia/Kolkata', birth.tzOverride);
     let bestStrict = null;
     let bestRelaxed = null;
 
@@ -202,7 +240,7 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
 
       if (excL11.gatePass && (adL11.gatePass || pdL11.gatePass)) {
         bestStrict = { ...row, tier: 'STRICT_4/4' };
-        break; // Found exact 4/4 lock for this calendar day
+        break;
       } else if (!bestRelaxed && (adL11.gate3 || pdL11.gate3)) {
         bestRelaxed = { ...row, tier: 'CASCADE_3/4' };
       }

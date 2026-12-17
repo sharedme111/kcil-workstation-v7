@@ -157,7 +157,7 @@ export default function ProgressionTransitTab({
               <StatusBadge status={trData.suLock ? 'PASS' : 'FAIL'} dark={darkMode} />
             </div>
             <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
-              <span><b>Zero Longevity (3-Gate App.A: Mo:{trData.zeroLonDetails?.moonMatch ? '✓' : '✗'} Asc:{trData.zeroLonDetails?.ascMatch ? '✓' : '✗'} Per:{trData.zeroLonDetails?.periodLordsMatch ? '✓' : '✗'})</b></span>
+              <span><b>Zero Longevity (4-Gate App.A: Mo:{trData.zeroLonDetails?.moonMatch ? '✓' : '✗'} Asc:{trData.zeroLonDetails?.ascMatch ? '✓' : '✗'} D8:{trData.zeroLonDetails?.death8thMatch ? '✓' : '✗'} Per:{trData.zeroLonDetails?.periodLordsMatch ? '✓' : '✗'})</b></span>
               <StatusBadge status={trData.zeroLonDetails?.fullTriggered ? 'DENIED' : (trData.zeroLongevity ? 'OBSTRUCTED' : 'PASS')} dark={darkMode} />
             </div>
             <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
@@ -196,7 +196,7 @@ export default function ProgressionTransitTab({
               {markeshRows.map((m, idx) => (
                 <div key={`${m.planet}-${idx}`} className={`p-3 rounded-xl border space-y-1 ${subCardCls}`}>
                   <div className="flex justify-between font-bold"><span>Lord: {m.planet}</span><StatusBadge status={m.qualified ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
-                  <div>Maraka/Badhaka: {m.hasMaraka ? '✓' : '✗'} • No 5/11 Rescue: {m.lacksRescue ? '✓' : '✗'} • Violent Sign: {m.violentSign ? '✓' : '✗'}</div>
+                  <div>1/8/Bad Co-Ruler: {m.isCoRulerOrOccupant ? '✓' : '✗'} • ↔8th SSL: {m.relatesTo8thSSL ? '✓' : '✗'} • Maraka: {m.hasMaraka ? '✓' : '✗'} • All-3: {m.allIdentitiesPass ? '✓' : '✗'}</div>
                 </div>
               ))}
             </div>

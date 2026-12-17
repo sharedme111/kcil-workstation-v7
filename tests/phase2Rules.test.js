@@ -35,9 +35,9 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
   });
 
   it('expands Appendix B catalog to 115 unique queries with D6 fixes verified', () => {
-    expect(APPENDIX_B_EVENTS.length).toBe(115);
+    expect(APPENDIX_B_EVENTS.length).toBe(125);
     const ids = new Set(APPENDIX_B_EVENTS.map((e) => e.id));
-    expect(ids.size).toBe(115);
+    expect(ids.size).toBe(125);
 
     const svcBiz = APPENDIX_B_EVENTS.find((e) => e.id === 'h10_service_biz');
     expect(svcBiz.primary).toBe(10);
@@ -49,7 +49,7 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
     // Verify new Phase 2 queries exist
     for (const reqId of [
       'h1_imprisonment', 'h1_absconding', 'h1_name_fame', 'h2_invest_gain',
-      'h3_export_biz', 'h5_research', 'h6_suspension', 'h6_reinstatement',
+      'h3_export_biz', 'h5_research', 'h10_suspension', 'h12_loan_repay',
       'h6_disease_unknown', 'h8_criminality', 'h9_politics', 'h10_retire_voluntary',
     ]) {
       expect(ids.has(reqId)).toBe(true);
@@ -80,7 +80,7 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
     const chart = castChart(dishant, { ayanMode: 'hourly' });
     const kc = analyzeKhullarChart(chart);
     const lon = evaluateLongevityAndDeath(chart, kc);
-    expect(['LONG (70+ yrs)', 'LONG-MEDIUM (60–75+ yrs)', 'MEDIUM (36–70 yrs)', 'SHORT (<36 yrs)']).toContain(lon.tier);
+    expect(['LONG (>66 yrs)', 'MEDIUM (33–66 yrs)', 'SHORT (≤33 yrs)']).toContain(lon.tier);
     expect(lon.causeModes.length).toBeGreaterThanOrEqual(1);
     expect(lon.placeHints.length).toBeGreaterThanOrEqual(1);
     expect(typeof lon.infantMortalityRisk).toBe('boolean');
@@ -103,8 +103,8 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
     }, {
       1: { rl: 'Ra', stl: 'Ra', sl: 'Ra', ssl: 'Ra' },
       5: { rl: 'Ve', stl: 'Ve', sl: 'Ve', ssl: 'Ve' },
-      6: { rl: 'Sa', stl: 'Sa', sl: 'Sa', ssl: 'Sa' },
-      8: { rl: 'Ma', stl: 'Ma', sl: 'Ma', ssl: 'Ma' },
+      6: { rl: 'Sa', stl: 'Sa', sl: 'Sa', ssl: 'Ra' },
+      8: { rl: 'Ma', stl: 'Ma', sl: 'Ma', ssl: 'Ra' },
       12: { rl: 'Me', stl: 'Me', sl: 'Me', ssl: 'Me' },
     });
     const kc = analyzeKhullarChart(c);
@@ -143,7 +143,7 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
     expect(raid.ascCheck.hit).toBe(true);
     expect(raid.c12Check.hit).toBe(true);
     expect(raid.c10Star12).toBe(true);
-    expect(raid.verdict).toBe('DENIED'); // High raid risk alert
+    expect(raid.verdict).toBe('HIGH_RISK'); // v7.6 R-28 non-inverted high raid risk alert
   });
 
   it('D13: Live Ruling Planets compute SSSS->RL ranking, Indirect RP qualification & Retrograde cautions', () => {

@@ -49,7 +49,7 @@ export const LONGEVITY_HOUSES = {
   deathSupporting: [2, 7, 12, 8],
 };
 
-// Kalamsa Ch. 6 Modality-Aware Longevity Houses:
+// Kalamsa Ch. 6 & YTH Ch. 6 Modality-Aware Longevity Houses:
 // Life-giving: 1, 3, 5, 8 + 9 (if not Fixed) + 11 (if not Movable); Maraka: 2, 7, Badhaka
 export function getLongevityHouseSets(ascSignIdx) {
   const mod = SIGNS[ascSignIdx % 12].modality;
@@ -61,24 +61,26 @@ export function getLongevityHouseSets(ascSignIdx) {
   return { modality: mod, badhaka, life, maraka };
 }
 
-// D11 Fix: Your True Horoscope Ch. 2 Table A/B Tattva Durations (6/12/18/24/30) & Corrected Sexes:
-// Akash = Male (6m), Vayu/Air = Female (12m), Agni/Fire = Male (18m), Jala/Water = Female (24m), Prithvi/Earth = Male (30m)
+// v7.6 R-35 Fix (Exact Your True Horoscope Ch. 2 p. 22 Table):
+// Cyclic order repeating every 90 min from Sunrise:
+// Earth (6m, Me, Wed, M) -> Water (12m, Mo/Ve, Mon/Fri, F) -> Fire (18m, Su/Ma, Sun/Tue, M)
+// -> Air (24m, Sa, Sat, F) -> Akash (30m, Ju, Thu, M)
 export const TATTVA_TABLE = [
-  { key: 'Akash', name: 'Akash (Ether)', element: 'Ether', durationMin: 6, genderBias: 'M', planet: 'Ju' },
-  { key: 'Vayu', name: 'Vayu (Air)', element: 'Air', durationMin: 12, genderBias: 'F', planet: 'Sa' },
-  { key: 'Agni', name: 'Agni (Fire)', element: 'Fire', durationMin: 18, genderBias: 'M', planet: 'Ma' },
-  { key: 'Jal', name: 'Jala (Water)', element: 'Water', durationMin: 24, genderBias: 'F', planet: 'Ve' },
-  { key: 'Prithvi', name: 'Prithvi (Earth)', element: 'Earth', durationMin: 30, genderBias: 'M', planet: 'Me' },
+  { key: 'Prithvi', name: 'Prithvi (Earth)', element: 'Earth', durationMin: 6, genderBias: 'M', planet: 'Me', weekdays: [3] },
+  { key: 'Jal', name: 'Jala (Water)', element: 'Water', durationMin: 12, genderBias: 'F', planet: 'Mo/Ve', weekdays: [1, 5] },
+  { key: 'Agni', name: 'Agni (Fire)', element: 'Fire', durationMin: 18, genderBias: 'M', planet: 'Su/Ma', weekdays: [0, 2] },
+  { key: 'Vayu', name: 'Vayu (Air)', element: 'Air', durationMin: 24, genderBias: 'F', planet: 'Sa', weekdays: [6] },
+  { key: 'Akash', name: 'Akash (Ether)', element: 'Ether', durationMin: 30, genderBias: 'M', planet: 'Ju', weekdays: [4] },
 ];
 
 export const WEEKDAY_START_TATTVA = {
-  0: 'Agni',    // Sunday
-  1: 'Jal',     // Monday
-  2: 'Agni',    // Tuesday
-  3: 'Prithvi', // Wednesday
-  4: 'Akash',   // Thursday
-  5: 'Jal',     // Friday
-  6: 'Vayu',    // Saturday
+  0: 'Agni',    // Sunday (Sun - Fire)
+  1: 'Jal',     // Monday (Moon - Water)
+  2: 'Agni',    // Tuesday (Mars - Fire)
+  3: 'Prithvi', // Wednesday (Mercury - Earth)
+  4: 'Akash',   // Thursday (Jupiter - Akash)
+  5: 'Jal',     // Friday (Venus - Water)
+  6: 'Vayu',    // Saturday (Saturn - Air)
 };
 
 export const NAKSHATRAS = [
@@ -111,15 +113,16 @@ export const CITY_PRESETS = [
   { name: 'Kolkata, India', lat: 22.5726, lon: 88.3639, tzName: 'Asia/Kolkata' },
   { name: 'Chennai, India', lat: 13.0827, lon: 80.2707, tzName: 'Asia/Kolkata' },
   { name: 'Bengaluru, India', lat: 12.9716, lon: 77.5946, tzName: 'Asia/Kolkata' },
-  { name: 'Madurai, India', lat: 9.9252, lon: 78.1198, tzName: 'Asia/Kolkata' },
+  { name: 'Madurai, India', lat: 9.935556, lon: 78.130556, tzName: 'Asia/Kolkata' },
   { name: 'London, UK', lat: 51.5074, lon: -0.1278, tzName: 'Europe/London' },
   { name: 'New York, USA', lat: 40.7128, lon: -74.0060, tzName: 'America/New_York' },
-  { name: 'Southampton, NY', lat: 40.8843, lon: -72.3895, tzName: 'America/New_York' },
-  { name: 'Sao Paulo, Brazil', lat: -23.5505, lon: -46.6333, tzName: 'America/Sao_Paulo' },
+  { name: 'Southampton, NY', lat: 40.884167, lon: -72.3900, tzName: 'America/New_York' },
+  { name: 'Sao Paulo, Brazil', lat: -23.533333, lon: -46.616667, tzName: 'America/Sao_Paulo' },
   { name: 'Singapore', lat: 1.3521, lon: 103.8198, tzName: 'Asia/Singapore' },
   { name: 'Sydney, Australia', lat: -33.8688, lon: 151.2093, tzName: 'Australia/Sydney' },
 ];
 
+// v7.6 AI-01 Fix: Verified rectified birth data directly from YTH Ch. 5-6 & Kalamsa Ch. 14
 export const BOOK_REFERENCE_CHARTS = [
   {
     id: 'dishant',
@@ -135,40 +138,47 @@ export const BOOK_REFERENCE_CHARTS = [
   },
   {
     id: 'jackie',
-    label: 'Jacqueline Kennedy (1929)',
+    label: 'Jacqueline Kennedy (YTH Fig 5.3, Rectified)',
     data: {
-      name: 'Jacqueline Kennedy', gender: 'F', dob: '1929-07-28', tob: '14:30:00',
-      place: 'Southampton, NY', lat: 40.8843, lon: -72.3895, tzName: 'America/New_York', tzOverride: '-4',
+      name: 'Jacqueline Kennedy', gender: 'F', dob: '1929-07-28', tob: '14:28:02',
+      place: 'Southampton, NY', lat: 40.884167, lon: -72.3900, tzName: 'America/New_York', tzOverride: '-4',
       events: [
         { id: 'e1', label: '1st Marriage (JFK)', date: '1953-09-12', eventId: 'h7_marriage' },
-        { id: 'e2', label: '2nd Marriage (Onassis)', date: '1968-10-20', eventId: 'h9_second_marriage' },
+        { id: 'e2', label: '1st Child (Caroline)', date: '1957-11-27', eventId: 'h5_childbirth' },
+        { id: 'e3', label: '2nd Marriage (Onassis)', date: '1968-10-20', eventId: 'h9_second_marriage' },
       ],
     },
   },
   {
     id: 'delhi_native',
-    label: 'Delhi Native (YTH 1972)',
+    label: 'Karolbagh Delhi Native (YTH Fig 5.9, 1949)',
     data: {
-      name: 'Delhi Native', gender: 'M', dob: '1972-01-12', tob: '06:15:00',
-      place: 'New Delhi, India', lat: 28.6139, lon: 77.2090, tzName: 'Asia/Kolkata', tzOverride: '',
-      events: [{ id: 'e1', label: 'Career Rise', date: '1998-06-15', eventId: 'h10_promotion' }],
+      name: 'Karolbagh Delhi Native', gender: 'M', dob: '1949-02-26', tob: '12:15:34',
+      place: 'Karolbagh, Delhi', lat: 28.666667, lon: 77.183333, tzName: 'Asia/Kolkata', tzOverride: '5.5',
+      events: [
+        { id: 'e1', label: 'Marriage', date: '1971-05-23', eventId: 'h7_marriage' },
+        { id: 'e2', label: '1st Child (Female)', date: '1974-06-07', eventId: 'h5_childbirth' },
+      ],
     },
   },
   {
     id: 'madurai_twin2',
-    label: 'Madurai Twin-2 (YTH Ch.6)',
+    label: 'Madurai Twin-2 (YTH Fig 6.1, 1978)',
     data: {
-      name: 'Madurai Twin-2', gender: 'M', dob: '1984-05-14', tob: '08:19:30',
-      place: 'Madurai, India', lat: 9.9252, lon: 78.1198, tzName: 'Asia/Kolkata', tzOverride: '',
-      events: [{ id: 'e1', label: 'Higher Education', date: '2004-08-10', eventId: 'h9_higher_edu' }],
+      name: 'Madurai Twin-2', gender: 'M', dob: '1978-04-30', tob: '11:02:07',
+      place: 'Madurai, India', lat: 9.935556, lon: 78.130556, tzName: 'Asia/Kolkata', tzOverride: '5.5',
+      events: [
+        { id: 'e1', label: 'First Job (Engineer)', date: '2000-03-07', eventId: 'h6_job' },
+        { id: 'e2', label: 'Marriage', date: '2011-03-21', eventId: 'h7_marriage' },
+      ],
     },
   },
   {
     id: 'senna',
-    label: 'Ayrton Senna (1960)',
+    label: 'Ayrton Senna (Kalamsa Fig 14.7, Rectified)',
     data: {
-      name: 'Ayrton Senna', gender: 'M', dob: '1960-03-21', tob: '02:35:00',
-      place: 'Sao Paulo, Brazil', lat: -23.5505, lon: -46.6333, tzName: 'America/Sao_Paulo', tzOverride: '-3',
+      name: 'Ayrton Senna', gender: 'M', dob: '1960-03-21', tob: '02:35:22',
+      place: 'Sao Paulo, Brazil', lat: -23.533333, lon: -46.616667, tzName: 'America/Sao_Paulo', tzOverride: '-3',
       events: [{ id: 'e1', label: 'Fatal Crash (Imola)', date: '1994-05-01', eventId: 'h8_death_acc' }],
     },
   },
@@ -176,18 +186,20 @@ export const BOOK_REFERENCE_CHARTS = [
 
 export const norm360 = (x) => ((x % 360) + 360) % 360;
 
+// v7.6 AI-06 Fix: Carry seconds -> minutes -> degrees cleanly so 12°59'59.8" never formats as 12°60'00"
 export function toDMS(deg) {
-  const d = norm360(deg);
-  const dd = Math.floor(d);
-  const mFloat = (d - dd) * 60;
-  const mm = Math.floor(mFloat);
-  const ss = Math.round((mFloat - mm) * 60);
-  if (ss === 60) return `${String(dd).padStart(2, '0')}°${String(mm + 1).padStart(2, '0')}′00″`;
+  const totalSec = Math.round(norm360(deg) * 3600) % 1296000;
+  const dd = Math.floor(totalSec / 3600);
+  const rem = totalSec % 3600;
+  const mm = Math.floor(rem / 60);
+  const ss = rem % 60;
   return `${String(dd).padStart(2, '0')}°${String(mm).padStart(2, '0')}′${String(ss).padStart(2, '0')}″`;
 }
 
 export function toSignDMS(deg) {
   const d = norm360(deg);
-  const sIdx = Math.floor(d / 30);
-  return `${SIGNS[sIdx].short} ${toDMS(d % 30)}`;
+  const totalSec = Math.round(d * 3600) % 1296000;
+  const sIdx = Math.floor(totalSec / 108000) % 12;
+  const withinSignDeg = (totalSec % 108000) / 3600;
+  return `${SIGNS[sIdx].short} ${toDMS(withinSignDeg)}`;
 }
