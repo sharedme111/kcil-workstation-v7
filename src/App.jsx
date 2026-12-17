@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, BookOpen, ChevronDown, ChevronUp, Compass, Copy, FolderOpen,
-  Heart, HelpCircle, Info, Layers, Moon, Printer, Save, Shield, Sliders,
-  Sparkles, Sun, Target,
+  Heart, HelpCircle, Info, Layers, Moon, Plus, Printer, RotateCcw, Save, Shield,
+  Sliders, Sparkles, Sun, Target,
 } from 'lucide-react';
 import {
   BOOK_REFERENCE_CHARTS, CITY_PRESETS, DEFAULT_DASHA_YEAR_DAYS,
-  STORAGE_KEY_CHARTS, STORAGE_KEY_THEME, toSignDMS,
+  STORAGE_KEY_CHARTS, STORAGE_KEY_THEME, TIMEZONE_PRESETS, toSignDMS,
 } from './ephemeris/constants.js';
 import { castChart } from './ephemeris/cusps.js';
 import { formatDateInTimezone, initSwissEph, isSwissEphReady, shiftTimeStr } from './ephemeris/swissWasm.js';
@@ -14,9 +14,13 @@ import { APPENDIX_B_EVENTS } from './data/appendixB.js';
 import { analyzeKhullarChart } from './engine/interlinks.js';
 import { evaluateNatalPromise } from './engine/promise.js';
 import { computeDashaAt, enumerateQualifyingWindows } from './engine/dasha.js';
-import { castProgressedChart, evaluateProgressedLock } from './engine/progression.js';
-import { sweepStage5And6 } from './engine/transit.js';
+import { castProgressedChart, evaluateProgressedLock, evaluateStage2ErasInRange } from './engine/progression.js';
+import { sweepDailyLagna, sweepStage5And6 } from './engine/transit.js';
 import { evaluateBtrGates, runMultiEventCalibrationSweep } from './engine/btr.js';
+import {
+  countManualOverrides, createBlankBirthProfile, hasUnsavedChanges,
+  isValidTimeStr, normalizeTimeInput, upsertSavedChart,
+} from './engine/uxHelpers.js';
 import {
   GlossaryModal, ManualOverrideDrawer, SavedChartsDrawer, getThemeTokens,
 } from './components/ui.jsx';
@@ -27,7 +31,19 @@ import ProgressionTransitTab from './components/ProgressionTransitTab.jsx';
 import BtrTab from './components/BtrTab.jsx';
 import MatchHoraryTab from './components/MatchHoraryTab.jsx';
 
+const STORAGE_KEY_PREFS = 'khullar_kcil_prefs_v74';
+
+function loadSavedPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
+  const initialPrefs = useMemo(() => loadSavedPrefs(), []);
+
   const [darkMode, setDarkMode] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY_THEME) === 'dark'; } catch { return false; }
   });
@@ -45,12 +61,13 @@ export default function App() {
   }, []);
 
   const [birth, setBirth] = useState(BOOK_REFERENCE_CHARTS[0].data);
-  const [judgmentLoc, setJudgmentLoc] = useState(() => ({
+  const [originalTob, setOriginalTob] = useState(BOOK_REFERENCE_CHARTS[0].data.tob);
+  const [judgmentLoc, setJudgmentLoc] = useState(() => initialPrefs.judgmentLoc || {
     place: CITY_PRESETS[1].name, lat: CITY_PRESETS[1].lat, lon: CITY_PRESETS[1].lon, tzName: CITY_PRESETS[1].tzName, tzOverride: '',
-  })); // Default: Ahmedabad, India (Astrologer Judgment Location)
-  const [practitionerMode, setPractitionerMode] = useState(false); // Ethical opt-in for sensitive death/cancer alerts
-  const [ayanMode, setAyanMode] = useState('hourly');
-  const [dashaYearDays, setDashaYearDays] = useState(DEFAULT_DASHA_YEAR_DAYS);
+  });
+  const [practitionerMode, setPractitionerMode] = useState(false);
+  const [ayanMode, setAyanMode] = useState(() => initialPrefs.ayanMode || 'hourly');
+  const [dashaYearDays, setDashaYearDays] = useState(() => initialPrefs.dashaYearDays || DEFAULT_DASHA_YEAR_DAYS);
   const [rotateHouse, setRotateHouse] = useState(1);
   const [manualOverrides, setManualOverrides] = useState(null);
   const [showManualDrawer, setShowManualDrawer] = useState(false);
@@ -64,7 +81,7 @@ export default function App() {
   const [mthSub, setMthSub] = useState('match');
 
   const [editBirthOpen, setEditBirthOpen] = useState(false);
-  const [guideMode, setGuideMode] = useState(true);
+  const [guideMode, setGuideMode] = useState(() => (initialPrefs.guideMode !== undefined ? Boolean(initialPrefs.guideMode) : true));
   const [showGlossary, setShowGlossary] = useState(false);
   const [glossarySearch, setGlossarySearch] = useState('');
   const openLearn = useCallback((term = '') => { setGlossarySearch(term); setShowGlossary(true); }, []);
@@ -78,6 +95,15 @@ export default function App() {
     setTimeout(() => setToast(null), 3200);
   }, []);
 
+  // Persist user preferences cleanly so reloads keep judgment city, guide mode, ayanamsa & dasha year
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
+        judgmentLoc, guideMode, ayanMode, dashaYearDays,
+      }));
+    } catch { /* noop */ }
+  }, [judgmentLoc, guideMode, ayanMode, dashaYearDays]);
+
   const [smartQuery, setSmartQuery] = useState('');
   const [selectedEventId, setSelectedEventId] = useState('h7_marriage');
   const selectedEvent = useMemo(
@@ -87,15 +113,21 @@ export default function App() {
   const [chartStyle, setChartStyle] = useState('north');
   const [expandedNodes, setExpandedNodes] = useState({});
 
-  const todayStr = useMemo(() => formatDateInTimezone(new Date(), judgmentLoc.tzName, judgmentLoc.tzOverride).dob, [judgmentLoc]);
+  const todayStr = useMemo(
+    () => formatDateInTimezone(new Date(), judgmentLoc.tzName, judgmentLoc.tzOverride).dob,
+    [judgmentLoc]
+  );
   const [targetDate, setTargetDate] = useState(todayStr);
   const [targetTime, setTargetTime] = useState('12:00:00');
   const [finderStart, setFinderStart] = useState('2025-01-01');
   const [finderEnd, setFinderEnd] = useState('2028-12-31');
   const [finderSelectedWinId, setFinderSelectedWinId] = useState(null);
   const [finderDayRows, setFinderDayRows] = useState([]);
+  const [finderSelectedDay, setFinderSelectedDay] = useState(null);
   const [finderLagnaRows, setFinderLagnaRows] = useState([]);
   const [finderScanMeta, setFinderScanMeta] = useState(null);
+  const [isScanningTiming, setIsScanningTiming] = useState(false);
+  const [isSweepingBtr, setIsSweepingBtr] = useState(false);
   const [blindEventIds, setBlindEventIds] = useState(['h7_marriage', 'h10_promotion', 'h9_foreign_travel', 'h7_divorce']);
 
   const [rpNow, setRpNow] = useState(() => new Date());
@@ -108,10 +140,49 @@ export default function App() {
   const [horaryNum, setHoraryNum] = useState(108);
   const [horaryMode, setHoraryMode] = useState('number');
 
+  // Product Engineering Fix #1: Never display stale Stage 5-6 results after chart, event, or date-range changes!
+  useEffect(() => {
+    setFinderDayRows([]);
+    setFinderSelectedDay(null);
+    setFinderLagnaRows([]);
+    setFinderScanMeta(null);
+    setFinderSelectedWinId(null);
+  }, [birth.dob, birth.tob, birth.lat, birth.lon, selectedEventId, finderStart, finderEnd, ayanMode, dashaYearDays, rotateHouse]);
+
+  // Clear stale BTR calibration table when switching charts
+  useEffect(() => {
+    setCalibRows([]);
+  }, [birth.dob, birth.lat, birth.lon, birth.gender]);
+
+  const loadBirthProfile = useCallback((profileData, label) => {
+    setBirth(profileData);
+    setOriginalTob(profileData.tob);
+    setRotateHouse(1);
+    if (label) notify(`Loaded ${label}`);
+  }, [notify]);
+
+  const handleNewChart = useCallback(() => {
+    const fresh = createBlankBirthProfile(CITY_PRESETS[1]);
+    setBirth(fresh);
+    setOriginalTob(fresh.tob);
+    setRotateHouse(1);
+    setEditBirthOpen(true);
+    notify('Created new blank chart (0 stored events). Enter birth details below.');
+  }, [notify]);
+
+  const birthTobValid = useMemo(() => isValidTimeStr(birth.tob), [birth.tob]);
+  const safeBirthForCast = useMemo(
+    () => (birthTobValid ? birth : { ...birth, tob: normalizeTimeInput(birth.tob, originalTob || '12:00:00') }),
+    [birth, birthTobValid, originalTob]
+  );
+  const unsavedDirty = useMemo(() => hasUnsavedChanges(savedCharts, birth), [savedCharts, birth]);
+
+  const overrideCount = useMemo(() => countManualOverrides(manualOverrides), [manualOverrides]);
+
   // Cast chart (re-evaluates automatically once swisseph-wasm finishes loading)
   const chart = useMemo(
-    () => castChart(birth, { ayanMode, rotateHouse, manualOverrides, useSwiss: swissLoaded }),
-    [birth, ayanMode, rotateHouse, manualOverrides, swissLoaded]
+    () => castChart(safeBirthForCast, { ayanMode, rotateHouse, manualOverrides, useSwiss: swissLoaded }),
+    [safeBirthForCast, ayanMode, rotateHouse, manualOverrides, swissLoaded]
   );
   const kc = useMemo(() => analyzeKhullarChart(chart), [chart]);
   const natalPromise = useMemo(() => evaluateNatalPromise(chart, kc, selectedEvent), [chart, kc, selectedEvent]);
@@ -125,6 +196,11 @@ export default function App() {
     const pr = castProgressedChart(chart, birth, todayStr, '12:00:00', selectedEvent.primary, dashaYearDays);
     return { d, pr };
   }, [chart, birth, todayStr, selectedEvent.primary, dashaYearDays]);
+
+  const stage2Eras = useMemo(
+    () => evaluateStage2ErasInRange(chart, kc, finderStart, finderEnd, selectedEvent, dashaYearDays),
+    [chart, kc, finderStart, finderEnd, selectedEvent, dashaYearDays]
+  );
 
   const finderWindows = useMemo(
     () => enumerateQualifyingWindows(chart, kc, selectedEvent, finderStart, finderEnd, dashaYearDays, 40),
@@ -140,35 +216,79 @@ export default function App() {
   );
 
   const handleRunStage5And6 = useCallback((win) => {
-    if (!win) return;
+    if (!win || isScanningTiming) return;
     setFinderSelectedWinId(win.id);
-    const { hits, lagnaHits, scannedDays, totalWindowDays } = sweepStage5And6(chart, kc, birth, win, selectedEvent, { ayanMode, dashaYearDays });
-    setFinderDayRows(hits);
+    setIsScanningTiming(true);
+    setTimeout(() => {
+      try {
+        const { hits, lagnaHits, scannedDays, totalWindowDays } = sweepStage5And6(
+          chart, kc, safeBirthForCast, win, selectedEvent, { ayanMode, dashaYearDays }
+        );
+        setFinderDayRows(hits);
+        setFinderSelectedDay(hits[0]?.date || win.startStr);
+        setFinderLagnaRows(lagnaHits);
+        setFinderScanMeta({ scannedDays, totalWindowDays });
+        notify(`Stage 5–6 complete: ${hits.length} transit day(s), ${lagnaHits.length} Lagna slot(s).`);
+      } finally {
+        setIsScanningTiming(false);
+      }
+    }, 20);
+  }, [chart, kc, safeBirthForCast, selectedEvent, ayanMode, dashaYearDays, isScanningTiming, notify]);
+
+  // UX Fix #2: Clicking ANY qualifying day in Stage 5 immediately sweeps Stage 6 24-Hr Lagna for THAT exact day!
+  const handleSelectStage5Day = useCallback((dateStr) => {
+    if (!dateStr) return;
+    setFinderSelectedDay(dateStr);
+    const lagnaHits = sweepDailyLagna(chart, kc, birth, dateStr, selectedEvent, { ayanMode, dashaYearDays });
     setFinderLagnaRows(lagnaHits);
-    setFinderScanMeta({ scannedDays, totalWindowDays });
-    notify(`Stage 5–6 complete: ${hits.length} transit day(s), ${lagnaHits.length} Lagna slot(s).`);
-  }, [chart, kc, birth, selectedEvent, ayanMode, dashaYearDays, notify]);
+  }, [chart, kc, birth, selectedEvent, ayanMode, dashaYearDays]);
+
+  // Seamless jump from any date/slot straight into Progression & Transit Inspector
+  const handleInspectDate = useCallback((dateStr, timeStr = '12:00:00', sub = 'transit') => {
+    setTargetDate(dateStr);
+    setTargetTime(timeStr);
+    setProgSub(sub);
+    setActiveWorkspace('progressed');
+  }, []);
+
+  const handleFindDates = useCallback((evId) => {
+    setSelectedEventId(evId);
+    setActiveWorkspace('timing');
+    setTimingSub('finder');
+  }, []);
 
   const handleRunCalibration = useCallback(() => {
-    const rows = runMultiEventCalibrationSweep(birth, { ayanMode, dashaYearDays });
-    setCalibRows(rows);
-    notify('5-Clock Multi-Event ±2m calibration sweep completed.');
-  }, [birth, ayanMode, dashaYearDays, notify]);
+    if (isSweepingBtr) return;
+    setIsSweepingBtr(true);
+    setTimeout(() => {
+      try {
+        const rows = runMultiEventCalibrationSweep(safeBirthForCast, { ayanMode, dashaYearDays });
+        setCalibRows(rows);
+        notify('5-Clock Multi-Event ±2m calibration sweep completed.');
+      } finally {
+        setIsSweepingBtr(false);
+      }
+    }, 20);
+  }, [safeBirthForCast, ayanMode, dashaYearDays, isSweepingBtr, notify]);
 
   const handleSaveChart = () => {
-    const next = [{ id: Date.now(), savedAt: new Date().toISOString().slice(0, 10), data: birth }, ...savedCharts.filter((c) => c.data.name !== birth.name)];
+    const normalized = birthTobValid ? birth : { ...birth, tob: normalizeTimeInput(birth.tob, originalTob || '12:00:00') };
+    const { next, entry, updated } = upsertSavedChart(savedCharts, normalized);
+    setBirth(entry.data);
+    setOriginalTob(entry.data.tob);
     setSavedCharts(next);
     try { localStorage.setItem(STORAGE_KEY_CHARTS, JSON.stringify(next)); } catch { /* noop */ }
-    notify(`Saved "${birth.name}" locally.`);
+    notify(updated ? `Updated "${entry.data.name}" in library.` : `Saved "${entry.data.name}" locally.`);
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.3 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.5 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
 
   const { bgCls, cardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const tobModified = birth.tob !== originalTob;
 
   return (
     <div className={`min-h-screen transition-colors ${bgCls} pb-12`}>
@@ -181,7 +301,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.3
+                S.P. Khullar KCIL Workstation v7.5
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>
@@ -199,14 +319,25 @@ export default function App() {
             <button type="button" onClick={() => openLearn('')} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`}>
               <BookOpen className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Learn KCIL</span>
             </button>
-            <button type="button" onClick={() => setShowManualDrawer(true)} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`} title="Manual True Astrology D-M-S Override">
-              <Sliders className="w-3.5 h-3.5" /> <span className="hidden md:inline">Override</span>
+            <button
+              type="button"
+              onClick={() => setShowManualDrawer(true)}
+              className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${overrideCount > 0 ? 'bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-300' : btnSoftCls}`}
+              title="Manual True Astrology D-M-S Override"
+            >
+              <Sliders className="w-3.5 h-3.5" /> <span className="hidden md:inline">Override{overrideCount > 0 ? ` (${overrideCount})` : ''}</span>
             </button>
-            <button type="button" onClick={handleSaveChart} className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Save Chart"><Save className="w-3.5 h-3.5" /></button>
-            <button type="button" onClick={() => setShowSavedDrawer(true)} className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Saved Charts Library"><FolderOpen className="w-3.5 h-3.5" /></button>
-            <button type="button" onClick={handleCopySummary} className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Copy Summary"><Copy className="w-3.5 h-3.5" /></button>
-            <button type="button" onClick={() => window.print()} className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Print"><Printer className="w-3.5 h-3.5" /></button>
-            <button type="button" onClick={() => setDarkMode((v) => !v)} className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Toggle Theme">
+            <button type="button" onClick={handleNewChart} aria-label="Create New Blank Chart" className={`px-2 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`} title="Start a New Blank Chart">
+              <Plus className="w-3.5 h-3.5" /> <span className="hidden lg:inline">New</span>
+            </button>
+            <button type="button" onClick={handleSaveChart} aria-label="Save Chart" className={`relative p-1.5 rounded-lg border ${btnSoftCls}`} title={unsavedDirty ? 'Save Chart (unsaved changes)' : 'Chart Saved'}>
+              <Save className="w-3.5 h-3.5" />
+              {unsavedDirty && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500" />}
+            </button>
+            <button type="button" onClick={() => setShowSavedDrawer(true)} aria-label="Open Saved Charts Library" className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Saved Charts Library"><FolderOpen className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={handleCopySummary} aria-label="Copy KCIL Summary" className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Copy Summary"><Copy className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => window.print()} aria-label="Print Report" className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Print"><Printer className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => setDarkMode((v) => !v)} aria-label="Toggle Light or Dark Theme" className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Toggle Theme">
               {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-600" />}
             </button>
           </div>
@@ -250,13 +381,28 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-extrabold text-sm">{birth.name} ({birth.gender})</span>
-              <span className={`font-mono ${mutedCls}`}>{birth.dob} {birth.tob} • {birth.place}</span>
+              <span className={`font-mono ${mutedCls}`}>{birth.dob} <b>{birth.tob}</b> • {birth.place} ({birth.tzOverride !== '' && birth.tzOverride !== undefined ? `UTC${Number(birth.tzOverride) >= 0 ? '+' : ''}${birth.tzOverride}` : birth.tzName})</span>
               <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-500 font-bold">
                 Asc: {toSignDMS(chart.cusps[0].deg)} ({chart.cusps[0].rl}-{chart.cusps[0].stl}-{chart.cusps[0].sl}-{chart.cusps[0].ssl})
               </span>
-              <span className={`px-2 py-0.5 rounded-md font-bold ${btrIntegrity.score >= 4 ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}>
+              <button
+                type="button"
+                onClick={() => setActiveWorkspace('btr')}
+                title="Open Birth Time Rectification (BTR)"
+                className={`px-2 py-0.5 rounded-md font-bold transition hover:opacity-80 ${btrIntegrity.score >= 4 ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}
+              >
                 BTR {btrIntegrity.score}/5
-              </span>
+              </button>
+              {rotateHouse !== 1 && (
+                <button
+                  type="button"
+                  onClick={() => { setRotateHouse(1); notify('Chart rotation reset to House 1.'); }}
+                  title="Click to reset chart rotation back to House 1"
+                  className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold inline-flex items-center gap-1"
+                >
+                  Rotated H{rotateHouse} ×
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -270,6 +416,16 @@ export default function App() {
                   {sec > 0 ? `+${sec === 60 ? '1m' : `${sec}s`}` : `${sec === -60 ? '-1m' : `${sec}s`}`}
                 </button>
               ))}
+              {tobModified && (
+                <button
+                  type="button"
+                  onClick={() => { setBirth((b) => ({ ...b, tob: originalTob })); notify(`Restored birth time ${originalTob}`); }}
+                  title={`Restore original birth time (${originalTob})`}
+                  className="px-2 py-1 rounded-lg border border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-300 font-bold text-[11px] inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" /> {originalTob}
+                </button>
+              )}
               <button type="button" onClick={() => setEditBirthOpen((v) => !v)} className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}>
                 Edit Profile {editBirthOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
@@ -284,7 +440,7 @@ export default function App() {
                   value=""
                   onChange={(e) => {
                     const ref = BOOK_REFERENCE_CHARTS.find((c) => c.id === e.target.value);
-                    if (ref) { setBirth(ref.data); notify(`Loaded ${ref.label}`); }
+                    if (ref) loadBirthProfile(ref.data, ref.label);
                   }}
                   className={`w-full px-2.5 py-1.5 rounded-lg border ${inputCls}`}
                 >
@@ -305,9 +461,15 @@ export default function App() {
               <label className="space-y-1">
                 <span className={`font-bold ${mutedCls}`}>Date &amp; Time (HH:MM:SS)</span>
                 <div className="flex gap-1">
-                  <input type="date" value={birth.dob} onChange={(e) => setBirth({ ...birth, dob: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`} />
-                  <input value={birth.tob} onChange={(e) => setBirth({ ...birth, tob: e.target.value })} className={`w-28 px-2 py-1.5 rounded-lg border font-mono ${inputCls}`} />
+                  <input type="date" value={birth.dob} onChange={(e) => setBirth({ ...birth, dob: e.target.value })} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
+                  <input
+                    value={birth.tob}
+                    onChange={(e) => setBirth({ ...birth, tob: e.target.value })}
+                    onBlur={() => { if (isValidTimeStr(birth.tob)) setBirth((b) => ({ ...b, tob: normalizeTimeInput(b.tob) })); }}
+                    className={`w-28 px-2 py-1.5 rounded-lg border font-mono ${birthTobValid ? inputCls : 'border-rose-500 bg-rose-500/10 text-rose-600'}`}
+                  />
                 </div>
+                {!birthTobValid && <span className="text-[10px] font-bold text-rose-500">Use 24-hr HH:MM:SS (e.g. 14:30:00)</span>}
               </label>
               <label className="space-y-1">
                 <span className={`font-bold ${mutedCls}`}>City Preset</span>
@@ -328,6 +490,27 @@ export default function App() {
                 <div className="flex gap-1">
                   <input type="number" step="0.0001" value={birth.lat} onChange={(e) => setBirth({ ...birth, lat: Number(e.target.value) })} className={`w-1/2 px-2 py-1.5 rounded-lg border ${inputCls}`} />
                   <input type="number" step="0.0001" value={birth.lon} onChange={(e) => setBirth({ ...birth, lon: Number(e.target.value) })} className={`w-1/2 px-2 py-1.5 rounded-lg border ${inputCls}`} />
+                </div>
+              </label>
+              <label className="space-y-1">
+                <span className={`font-bold ${mutedCls}`}>Timezone &amp; Optional UTC Offset</span>
+                <div className="flex gap-1">
+                  <select
+                    value={TIMEZONE_PRESETS.some((t) => t.tz === birth.tzName) ? birth.tzName : 'Asia/Kolkata'}
+                    onChange={(e) => setBirth({ ...birth, tzName: e.target.value, tzOverride: '' })}
+                    className={`w-2/3 px-2 py-1.5 rounded-lg border ${inputCls}`}
+                  >
+                    {TIMEZONE_PRESETS.map((t) => <option key={t.tz} value={t.tz}>{t.label}</option>)}
+                  </select>
+                  <input
+                    type="number"
+                    step="0.5"
+                    placeholder="UTC±h"
+                    title="Optional manual UTC offset in hours (e.g. 5.5 for IST, -5 for EST, 4 for Dubai)"
+                    value={birth.tzOverride ?? ''}
+                    onChange={(e) => setBirth({ ...birth, tzOverride: e.target.value })}
+                    className={`w-1/3 px-2 py-1.5 rounded-lg border font-mono ${inputCls}`}
+                  />
                 </div>
               </label>
               <label className="space-y-1">
@@ -365,7 +548,9 @@ export default function App() {
             practitionerMode={practitionerMode}
             smartQuery={smartQuery}
             setSmartQuery={setSmartQuery}
-            onFindDates={(evId) => { setSelectedEventId(evId); setActiveWorkspace('timing'); setTimingSub('finder'); }}
+            onFindDates={handleFindDates}
+            onOpenBtr={() => setActiveWorkspace('btr')}
+            onOpenHorary={() => { setActiveWorkspace('mth'); setMthSub('horary'); }}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}
@@ -377,6 +562,7 @@ export default function App() {
             chart={chart}
             kc={kc}
             birth={birth}
+            todayStr={todayStr}
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}
             timingSub={timingSub}
@@ -389,13 +575,18 @@ export default function App() {
             setFinderStart={setFinderStart}
             finderEnd={finderEnd}
             setFinderEnd={setFinderEnd}
+            stage2Eras={stage2Eras}
             finderWindows={finderWindows}
             activeWin={activeWin}
             stage4Data={stage4Data}
             finderDayRows={finderDayRows}
+            finderSelectedDay={finderSelectedDay}
             finderLagnaRows={finderLagnaRows}
             finderScanMeta={finderScanMeta}
+            isScanningTiming={isScanningTiming}
             onRunStage5And6={handleRunStage5And6}
+            onSelectStage5Day={handleSelectStage5Day}
+            onInspectDate={handleInspectDate}
             targetDate={targetDate}
             setTargetDate={setTargetDate}
             targetTime={targetTime}
@@ -422,6 +613,7 @@ export default function App() {
             practitionerMode={practitionerMode}
             setPractitionerMode={setPractitionerMode}
             setExpandedNodes={setExpandedNodes}
+            onFindDates={handleFindDates}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}
@@ -433,8 +625,11 @@ export default function App() {
             chart={chart}
             kc={kc}
             birth={birth}
+            todayStr={todayStr}
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}
+            selectedEventId={selectedEventId}
+            setSelectedEventId={setSelectedEventId}
             selectedEvent={selectedEvent}
             progSub={progSub}
             setProgSub={setProgSub}
@@ -461,6 +656,7 @@ export default function App() {
             rpNow={rpNow}
             setRpNow={setRpNow}
             calibRows={calibRows}
+            isSweepingBtr={isSweepingBtr}
             onRunCalibration={handleRunCalibration}
             newEvLabel={newEvLabel}
             setNewEvLabel={setNewEvLabel}
@@ -468,7 +664,7 @@ export default function App() {
             setNewEvDate={setNewEvDate}
             newEvId={newEvId}
             setNewEvId={setNewEvId}
-            onApplyTime={(tob) => { setBirth((b) => ({ ...b, tob })); notify(`Applied ${tob}`); }}
+            onApplyTime={(tob) => { setBirth((b) => ({ ...b, tob })); notify(`Applied rectified time ${tob}`); }}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}
@@ -482,6 +678,8 @@ export default function App() {
             kc={kc}
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}
+            selectedEventId={selectedEventId}
+            setSelectedEventId={setSelectedEventId}
             selectedEvent={selectedEvent}
             mthSub={mthSub}
             setMthSub={setMthSub}
@@ -494,6 +692,7 @@ export default function App() {
             judgmentLoc={judgmentLoc}
             setJudgmentLoc={setJudgmentLoc}
             rpNow={rpNow}
+            setRpNow={setRpNow}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}
@@ -513,7 +712,9 @@ export default function App() {
         show={showSavedDrawer}
         onClose={() => setShowSavedDrawer(false)}
         savedCharts={savedCharts}
-        onLoad={(data) => { setBirth(data); setShowSavedDrawer(false); notify(`Loaded ${data.name}`); }}
+        currentBirth={birth}
+        onNewChart={handleNewChart}
+        onLoad={(data) => { loadBirthProfile(data, data.name); setShowSavedDrawer(false); }}
         onDelete={(id) => {
           const next = savedCharts.filter((x) => x.id !== id);
           setSavedCharts(next);

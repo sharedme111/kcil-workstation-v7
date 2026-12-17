@@ -87,6 +87,22 @@ export const NAKSHATRAS = [
   'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati',
 ];
 
+export const TIMEZONE_PRESETS = [
+  { tz: 'Asia/Kolkata', label: 'India (IST, UTC+5:30)' },
+  { tz: 'Asia/Dubai', label: 'UAE / Gulf (UTC+4:00)' },
+  { tz: 'Asia/Singapore', label: 'Singapore / MY (UTC+8:00)' },
+  { tz: 'Asia/Tokyo', label: 'Japan (JST, UTC+9:00)' },
+  { tz: 'Australia/Sydney', label: 'Sydney (AEST/AEDT)' },
+  { tz: 'Europe/London', label: 'UK / London (GMT/BST)' },
+  { tz: 'Europe/Berlin', label: 'Central Europe (CET/CEST)' },
+  { tz: 'America/New_York', label: 'US Eastern (EST/EDT)' },
+  { tz: 'America/Chicago', label: 'US Central (CST/CDT)' },
+  { tz: 'America/Los_Angeles', label: 'US Pacific (PST/PDT)' },
+  { tz: 'America/Toronto', label: 'Canada Eastern (EST/EDT)' },
+  { tz: 'America/Sao_Paulo', label: 'Brazil / Sao Paulo (BRT)' },
+  { tz: 'UTC', label: 'UTC (GMT+0:00)' },
+];
+
 export const CITY_PRESETS = [
   { name: 'Morbi, India', lat: 22.81731, lon: 70.8377, tzName: 'Asia/Kolkata' },
   { name: 'Ahmedabad, India', lat: 23.0225, lon: 72.5714, tzName: 'Asia/Kolkata' },

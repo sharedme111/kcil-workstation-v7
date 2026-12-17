@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Flame, Search, Shield, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Flame, Search, Shield, Sparkles, X, XCircle } from 'lucide-react';
 import { toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS, APPENDIX_B_META } from '../data/appendixB.js';
 import { explainBtrSummary, translatePromise } from '../data/guidance.js';
 import { computeActiveRightNowThemes, evalPlanetStrict } from '../engine/promise.js';
+import { QUICK_SEARCH_CHIPS, filterSmartEvents } from '../engine/uxHelpers.js';
 import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 const RADAR_IDS = [
@@ -14,17 +15,13 @@ const RADAR_IDS = [
 export default function OverviewTab({
   birth, chart, kc, btrIntegrity, liveNow, todayStr,
   practitionerMode = false,
-  smartQuery, setSmartQuery, onFindDates, guideMode, onOpenLearn, darkMode,
+  smartQuery, setSmartQuery, onFindDates, onOpenBtr, onOpenHorary, guideMode, onOpenLearn, darkMode,
 }) {
-  const { cardCls, subCardCls, inputCls, mutedCls } = getThemeTokens(darkMode);
+  const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
 
-  const smartMatches = useMemo(() => {
-    const q = smartQuery.trim().toLowerCase();
-    if (!q) return APPENDIX_B_EVENTS.slice(0, 8);
-    return APPENDIX_B_EVENTS.filter((e) => e.name.toLowerCase().includes(q) || `h${e.house}`.includes(q)).slice(0, 12);
-  }, [smartQuery]);
+  // UX Fix #8: Show 8 popular everyday goals when search is empty (never raw H1 Disease/Death!)
+  const smartMatches = useMemo(() => filterSmartEvents(smartQuery, 12), [smartQuery]);
 
-  // Safeguard #3: Reverse Dasha Consultation View ("What Is Active Right Now?")
   const activeThemes = useMemo(
     () => computeActiveRightNowThemes(chart, kc, liveNow.d, { includeSensitive: practitionerMode, limit: 6 }),
     [chart, kc, liveNow.d, practitionerMode]
@@ -36,7 +33,7 @@ export default function OverviewTab({
         <GuideBanner darkMode={darkMode} cardKey="overview" onOpenLearn={onOpenLearn} />
       )}
 
-      {/* Safeguard #3: Reverse Dasha Consultation Card ("What Is Active Right Now?") */}
+      {/* Reverse Dasha Consultation Card ("What Is Active Right Now?") */}
       <div className={`rounded-2xl border p-4 space-y-3 text-xs ${cardCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -114,16 +111,53 @@ export default function OverviewTab({
             <h2 className="text-sm font-extrabold flex items-center gap-2">
               <Search className="w-4 h-4 text-indigo-500" /> Smart Event Search ({APPENDIX_B_META.title})
             </h2>
-            <span className={`text-[11px] ${mutedCls}`}>Hover any badge for plain-English meaning</span>
+            <span className={`text-[11px] ${mutedCls}`}>{smartQuery ? `${smartMatches.length} matches` : 'Popular life goals'}</span>
           </div>
-          <input
-            value={smartQuery}
-            onChange={(e) => setSmartQuery(e.target.value)}
-            placeholder="Type marriage, job, promotion, foreign travel, property, child, loan, health, surgery, transfer..."
-            className={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-          />
+
+          <div className="relative">
+            <input
+              value={smartQuery}
+              onChange={(e) => setSmartQuery(e.target.value)}
+              placeholder="Search any of 115 topics: marriage, job, promotion, foreign, house, loan, child, transfer..."
+              className={`w-full px-3 pr-8 py-2 rounded-xl border text-xs ${inputCls}`}
+            />
+            {smartQuery && (
+              <button
+                type="button"
+                onClick={() => setSmartQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* One-click topic filter chips */}
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            {QUICK_SEARCH_CHIPS.map((ch) => {
+              const active = smartQuery.trim().toLowerCase() === ch.query;
+              return (
+                <button
+                  key={ch.label}
+                  type="button"
+                  onClick={() => setSmartQuery(active ? '' : ch.query)}
+                  className={`px-2.5 py-0.5 rounded-full border font-semibold transition ${
+                    active ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls
+                  }`}
+                >
+                  {ch.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
-            {smartMatches.map((ev) => {
+            {smartMatches.length === 0 ? (
+              <div className={`col-span-2 p-4 rounded-xl border text-center text-xs ${subCardCls}`}>
+                No topics matched "{smartQuery}". Try a broader word like "marriage", "job", "house", or "H10".
+              </div>
+            ) : smartMatches.map((ev) => {
               const pEval = evalPlanetStrict(chart, kc, chart.cusps[ev.primary - 1].ssl, ev, { isPrimaryCuspSSL: true });
               const plainText = translatePromise(pEval.status, ev.name);
               return (
@@ -197,6 +231,20 @@ export default function OverviewTab({
                 </div>
               ))}
             </div>
+            {(onOpenBtr || onOpenHorary) && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {onOpenBtr && (
+                  <button type="button" onClick={onOpenBtr} className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+                    Calibrate in BTR
+                  </button>
+                )}
+                {onOpenHorary && (
+                  <button type="button" onClick={onOpenHorary} className={`px-2.5 py-1 rounded-lg border font-bold ${btnSoftCls}`}>
+                    No Exact Time? Use Horary
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

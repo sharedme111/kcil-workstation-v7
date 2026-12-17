@@ -1,25 +1,33 @@
-import React, { useMemo } from 'react';
-import { MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Loader2, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { CITY_PRESETS, toSignDMS } from '../ephemeris/constants.js';
-import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
+
 import { explainBtrSummary } from '../data/guidance.js';
 import { computeLiveRulingPlanets, computeTattvaAtBirth, getMoon24hTransitions } from '../engine/btr.js';
-import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { rankCalibrationRows } from '../engine/uxHelpers.js';
+import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function BtrTab({
   birth, setBirth, ayanMode, btrIntegrity,
   btrSub, setBtrSub,
   judgmentLoc, setJudgmentLoc,
   rpNow, setRpNow,
-  calibRows, onRunCalibration,
+  calibRows, isSweepingBtr = false, onRunCalibration,
   newEvLabel, setNewEvLabel, newEvDate, setNewEvDate, newEvId, setNewEvId,
   onApplyTime, guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const [sortBestFit, setSortBestFit] = useState(true);
   const rpLoc = judgmentLoc || birth;
   const liveRP = useMemo(() => computeLiveRulingPlanets(rpLoc, rpNow, ayanMode), [rpLoc, rpNow, ayanMode]);
   const moon24 = useMemo(() => getMoon24hTransitions(birth, ayanMode), [birth, ayanMode]);
   const tattva = useMemo(() => computeTattvaAtBirth(birth.tob, birth), [birth]);
+  const rankedCalibRows = useMemo(() => rankCalibrationRows(calibRows), [calibRows]);
+  const displayedCalibRows = useMemo(() => {
+    if (sortBestFit) return rankedCalibRows;
+    const bestSet = new Set(rankedCalibRows.filter((r) => r.isBestFit).map((r) => r.tob));
+    return calibRows.map((r) => ({ ...r, isBestFit: bestSet.has(r.tob) }));
+  }, [calibRows, rankedCalibRows, sortBestFit]);
 
   const toggleHoldout = (evId) => {
     setBirth((b) => ({
@@ -116,17 +124,34 @@ export default function BtrTab({
               <h3 className="font-extrabold text-sm">5-Clock Multi-Event Calibration Sweep (±2 min, 15s step)</h3>
               <p className={`text-[11px] ${mutedCls}`}>Scientific Tip: Mark 1 known past event as <b>Holdout (Blind)</b> to verify your rectified birth second out-of-sample.</p>
             </div>
-            <button type="button" onClick={onRunCalibration} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold">
-              Run 5-Clock Sweep
-            </button>
+            <div className="flex items-center gap-2">
+              {calibRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSortBestFit((v) => !v)}
+                  className={`px-2.5 py-1.5 rounded-xl border font-bold ${btnSoftCls}`}
+                >
+                  Sort: {sortBestFit ? 'Best Fit' : 'Time Order'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isSweepingBtr}
+                onClick={onRunCalibration}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5"
+              >
+                {isSweepingBtr && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {isSweepingBtr ? 'Sweeping ±2m...' : 'Run 5-Clock Sweep'}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <input value={newEvLabel} onChange={(e) => setNewEvLabel(e.target.value)} placeholder="Event label (e.g. First Job)" className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
             <input type="date" value={newEvDate} onChange={(e) => setNewEvDate(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
-            <select value={newEvId} onChange={(e) => setNewEvId(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}>
-              {APPENDIX_B_EVENTS.map((e) => <option key={e.id} value={e.id}>H{e.house}: {e.name}</option>)}
-            </select>
+            <div className="min-w-[230px] flex-1">
+              <EventPicker value={newEvId} onChange={setNewEvId} darkMode={darkMode} compact />
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -166,9 +191,12 @@ export default function BtrTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {calibRows.map((r) => (
-                    <tr key={r.tob} className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
-                      <td className="py-1 font-bold">{r.tob}</td>
+                  {displayedCalibRows.map((r) => (
+                    <tr key={r.tob} className={`border-b ${r.isBestFit ? 'bg-emerald-500/10' : ''} ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                      <td className="py-1 font-bold">
+                        {r.tob}
+                        {r.isBestFit && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-sans">BEST</span>}
+                      </td>
                       <td>{r.delta > 0 ? `+${r.delta}s` : `${r.delta}s`}</td>
                       <td className="text-indigo-500 font-bold">{r.ascSSL}</td>
                       <td>{r.arc}%</td>

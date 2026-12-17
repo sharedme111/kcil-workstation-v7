@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen, CheckCircle2, Compass, Download, HelpCircle, Lightbulb,
-  Search, Sparkles, Tag, Trash2, Upload, X,
+  BookOpen, ChevronDown, Compass, Download, HelpCircle, Lightbulb,
+  Plus, Search, Sparkles, Tag, Trash2, Upload, X,
 } from 'lucide-react';
 import { PLANET_ORDER } from '../ephemeris/constants.js';
+import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
+import { getChartIdentityKey, groupEventsByHouse } from '../engine/uxHelpers.js';
 import {
   ABBREVIATION_CHEAT_SHEET, CONCEPT_CATEGORIES, GUIDE_CARDS, HOUSE_QUICK_MAP,
   KCIL_CONCEPTS, QUICK_START_STEPS, STATUS_GUIDE,
@@ -56,6 +58,111 @@ export function InfoTip({ label, tip, className = '' }) {
     <span title={tip} className={`inline-flex items-center gap-0.5 cursor-help underline decoration-dotted underline-offset-2 ${className}`}>
       {label}
     </span>
+  );
+}
+
+
+// Reusable Searchable & House-Grouped 115-Event Combobox (replaces unsearchable flat <select> everywhere!)
+export function EventPicker({ value, onChange, darkMode = false, compact = false, placeholder = 'Search 115 topics (e.g. marriage, job, H10)...' }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const { cardCls, inputCls, mutedCls } = getThemeTokens(darkMode);
+
+  const selected = useMemo(
+    () => APPENDIX_B_EVENTS.find((e) => e.id === value) || APPENDIX_B_EVENTS[0],
+    [value]
+  );
+
+  const grouped = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = !q
+      ? APPENDIX_B_EVENTS
+      : APPENDIX_B_EVENTS.filter((e) => e.name.toLowerCase().includes(q) || `h${e.house}`.includes(q) || e.id.toLowerCase().includes(q));
+    return groupEventsByHouse(list);
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="Select life event topic"
+        className={`w-full ${compact ? 'px-2.5 py-1.5 rounded-lg' : 'px-3 py-2 rounded-xl'} border text-left font-semibold flex items-center justify-between gap-2 ${inputCls}`}
+      >
+        <span className="truncate">
+          H{selected.house} — {selected.name}
+          {!compact && <span className={`ml-1.5 font-normal text-[11px] ${mutedCls}`}>[Pri:{selected.primary} | Sup:{selected.supporting.join(',')}]</span>}
+        </span>
+        <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
+      </button>
+
+      {open && (
+        <>
+          <div onClick={() => setOpen(false)} className="fixed inset-0 z-40" />
+          <div className={`absolute left-0 right-0 mt-1 z-50 min-w-[260px] rounded-xl border shadow-2xl overflow-hidden ${cardCls}`}>
+            <div className={`p-2 border-b ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={placeholder}
+                  className={`w-full pl-8 pr-7 py-1.5 rounded-lg border text-xs ${inputCls}`}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Clear topic filter"
+                    className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="max-h-64 overflow-y-auto p-1.5 space-y-1.5 text-xs">
+              {grouped.length === 0 ? (
+                <div className={`p-3 text-center ${mutedCls}`}>No topics matched "{query}".</div>
+              ) : grouped.map((grp) => (
+                <div key={grp.house}>
+                  <div className={`px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide ${mutedCls}`}>{grp.label}</div>
+                  {grp.items.map((ev) => {
+                    const active = ev.id === value;
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => { onChange(ev.id); setOpen(false); setQuery(''); }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition ${
+                          active
+                            ? 'bg-indigo-600 text-white font-bold'
+                            : (darkMode ? 'hover:bg-slate-800' : 'hover:bg-indigo-50')
+                        }`}
+                      >
+                        <span className="truncate">{ev.name}</span>
+                        <span className={`text-[10px] font-mono shrink-0 ${active ? 'text-indigo-100' : mutedCls}`}>
+                          P{ev.primary} [{ev.supporting.join(',')}]
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -136,6 +243,13 @@ export function GlossaryModal({ show, onClose, search, setSearch, darkMode }) {
     }
   }, [show, search]);
 
+  useEffect(() => {
+    if (!show) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [show, onClose]);
+
   const filteredConcepts = useMemo(() => {
     const q = (search || '').trim().toLowerCase();
     return KCIL_CONCEPTS.filter((c) => {
@@ -155,8 +269,8 @@ export function GlossaryModal({ show, onClose, search, setSearch, darkMode }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-      <div className={`w-full max-w-4xl rounded-2xl border shadow-2xl flex flex-col max-h-[90vh] ${cardCls}`}>
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-4xl rounded-2xl border shadow-2xl flex flex-col max-h-[90vh] ${cardCls}`}>
         {/* Modal Header */}
         <div className={`px-5 py-4 border-b flex items-center justify-between gap-2 ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
           <div>
@@ -353,17 +467,32 @@ export function GlossaryModal({ show, onClose, search, setSearch, darkMode }) {
   );
 }
 
-export function SavedChartsDrawer({ show, onClose, savedCharts, onLoad, onDelete, onImport, darkMode }) {
+export function SavedChartsDrawer({ show, onClose, savedCharts, currentBirth, onLoad, onNewChart, onDelete, onImport, darkMode }) {
+  useEffect(() => {
+    if (!show) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [show, onClose]);
   if (!show) return null;
   const { cardCls, subCardCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
-      <div className={`w-full max-w-md h-full p-5 border-l space-y-3 overflow-y-auto ${cardCls}`}>
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+      <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md h-full p-5 border-l space-y-3 overflow-y-auto ${cardCls}`}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-extrabold">Saved Charts Library</h2>
           <button type="button" onClick={onClose} className={`p-1 rounded-lg border ${btnSoftCls}`}><X className="w-4 h-4" /></button>
         </div>
-        <div className="flex gap-2 text-xs">
+        <div className="flex flex-wrap gap-2 text-xs">
+          {onNewChart && (
+            <button
+              type="button"
+              onClick={() => { onNewChart(); onClose(); }}
+              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold inline-flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> New Blank Chart
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -385,18 +514,24 @@ export function SavedChartsDrawer({ show, onClose, savedCharts, onLoad, onDelete
         <div className="space-y-2 text-xs">
           {savedCharts.length === 0 ? (
             <div className={`p-4 rounded-xl border text-center ${subCardCls}`}>No saved charts yet. Click the Save icon in the top bar.</div>
-          ) : savedCharts.map((item) => (
-            <div key={item.id} className={`p-3 rounded-xl border flex items-center justify-between ${subCardCls}`}>
+          ) : savedCharts.map((item) => {
+            const isActive = currentBirth && getChartIdentityKey(currentBirth) === getChartIdentityKey(item.data);
+            return (
+            <div key={item.id} className={`p-3 rounded-xl border flex items-center justify-between ${isActive ? 'border-indigo-500 bg-indigo-500/10' : subCardCls}`}>
               <div>
-                <div className="font-bold">{item.data.name}</div>
+                <div className="font-bold flex items-center gap-1.5">
+                  {item.data.name} ({item.data.gender})
+                  {isActive && <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px]">OPEN</span>}
+                </div>
                 <div className={mutedCls}>{item.data.dob} {item.data.tob} • {item.data.place}</div>
               </div>
               <div className="flex gap-1.5">
                 <button type="button" onClick={() => onLoad(item.data)} className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold">Load</button>
-                <button type="button" onClick={() => onDelete(item.id)} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.data.name}`} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -404,11 +539,17 @@ export function SavedChartsDrawer({ show, onClose, savedCharts, onLoad, onDelete
 }
 
 export function ManualOverrideDrawer({ show, onClose, chart, draft, setDraft, onApply, onClear, darkMode }) {
+  useEffect(() => {
+    if (!show) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [show, onClose]);
   if (!show) return null;
   const { cardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
-      <div className={`w-full max-w-md h-full p-5 border-l space-y-3 overflow-y-auto text-xs ${cardCls}`}>
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+      <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md h-full p-5 border-l space-y-3 overflow-y-auto text-xs ${cardCls}`}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-extrabold">Manual Sidereal Longitude Override (0–360°)</h2>
           <button type="button" onClick={onClose} className={`p-1 rounded-lg border ${btnSoftCls}`}><X className="w-4 h-4" /></button>

@@ -16,11 +16,13 @@ export default function NatalDomainsTab({
   chartStyle, setChartStyle,
   expandedNodes, setExpandedNodes,
   practitionerMode = false, setPractitionerMode,
+  onFindDates,
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [matrixQuery, setMatrixQuery] = useState('');
   const [matrixHouse, setMatrixHouse] = useState('ALL');
+  const [promisedOnly, setPromisedOnly] = useState(false);
 
   const strengthRows = useMemo(() => buildRelativeStrengthMatrix(chart, kc, selectedEvent), [chart, kc, selectedEvent]);
   const domainGroups = useMemo(() => evaluateDomainGroups(chart, kc), [chart, kc]);
@@ -35,12 +37,13 @@ export default function NatalDomainsTab({
 
   const filteredMatrix = useMemo(() => {
     const q = matrixQuery.trim().toLowerCase();
-    return allAppendixB.filter(({ ev }) => {
+    return allAppendixB.filter(({ ev, pass }) => {
+      if (promisedOnly && !pass) return false;
       if (matrixHouse !== 'ALL' && ev.house !== Number(matrixHouse)) return false;
       if (q && !ev.name.toLowerCase().includes(q) && !`h${ev.house}`.includes(q)) return false;
       return true;
     });
-  }, [allAppendixB, matrixQuery, matrixHouse]);
+  }, [allAppendixB, matrixQuery, matrixHouse, promisedOnly]);
 
   return (
     <div className="space-y-4 text-xs">
@@ -237,11 +240,24 @@ export default function NatalDomainsTab({
                   <option key={h} value={String(h)}>House {h}</option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={() => setPromisedOnly((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg border font-bold ${promisedOnly ? 'bg-emerald-600 text-white border-emerald-600' : btnSoftCls}`}
+              >
+                Promised Only
+              </button>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[65vh] overflow-y-auto">
             {filteredMatrix.map(({ ev, status }) => (
-              <div key={ev.id} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${subCardCls}`}>
+              <button
+                key={ev.id}
+                type="button"
+                onClick={() => onFindDates && onFindDates(ev.id)}
+                title="Click to find exact dates in Exact Timing"
+                className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 hover:border-indigo-500 transition ${subCardCls}`}
+              >
                 <div>
                   <div className="font-bold">H{ev.house}: {ev.name}</div>
                   <div className={`text-[10px] ${mutedCls}`}>
@@ -249,7 +265,7 @@ export default function NatalDomainsTab({
                   </div>
                 </div>
                 <StatusBadge status={status} dark={darkMode} />
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -381,10 +397,16 @@ export default function NatalDomainsTab({
               <div key={grp.title} className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
                 <h3 className="font-extrabold text-sm">{grp.title}</h3>
                 {grp.items.map(({ ev, priSSL, status }) => (
-                  <div key={ev.id} className={`p-2 rounded-xl border flex items-center justify-between ${subCardCls}`}>
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => onFindDates && onFindDates(ev.id)}
+                    title="Click to time this event"
+                    className={`w-full p-2 rounded-xl border text-left flex items-center justify-between hover:border-indigo-500 transition ${subCardCls}`}
+                  >
                     <span>{ev.name} (C{ev.primary} SSL: <b>{priSSL}</b>)</span>
                     <StatusBadge status={status} dark={darkMode} />
-                  </div>
+                  </button>
                 ))}
               </div>
             ))}

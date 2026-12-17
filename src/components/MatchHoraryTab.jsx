@@ -1,25 +1,33 @@
-import React, { useMemo } from 'react';
-import { MapPin } from 'lucide-react';
-import { BOOK_REFERENCE_CHARTS, CITY_PRESETS, DEFAULT_DASHA_YEAR_DAYS, toSignDMS } from '../ephemeris/constants.js';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, MapPin, RefreshCw, Shuffle } from 'lucide-react';
+import { BOOK_REFERENCE_CHARTS, CITY_PRESETS, DEFAULT_DASHA_YEAR_DAYS, TIMEZONE_PRESETS, toSignDMS } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { explainHoraryVerdict, explainMatchSummary } from '../data/guidance.js';
 import { analyzeKhullarChart } from '../engine/interlinks.js';
 import { HORARY_2193, castHoraryChart, compareTwins, evaluateSevenStepMatch } from '../engine/horaryMatch.js';
-import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { clampHoraryNumber, isValidTimeStr, normalizeTimeInput } from '../engine/uxHelpers.js';
+import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function MatchHoraryTab({
-  birth, chart, kc, ayanMode, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, selectedEvent,
+  birth, chart, kc, ayanMode, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
+  selectedEventId, setSelectedEventId, selectedEvent,
   mthSub, setMthSub,
   partnerBirth, setPartnerBirth,
   horaryMode, setHoraryMode, horaryNum, setHoraryNum,
-  judgmentLoc, setJudgmentLoc, rpNow,
+  judgmentLoc, setJudgmentLoc, rpNow, setRpNow,
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const [editPartnerOpen, setEditPartnerOpen] = useState(false);
   const horLoc = judgmentLoc || birth;
+  const partnerTobValid = isValidTimeStr(partnerBirth.tob);
+  const safePartnerBirth = useMemo(
+    () => (partnerTobValid ? partnerBirth : { ...partnerBirth, tob: normalizeTimeInput(partnerBirth.tob, '12:00:00') }),
+    [partnerBirth, partnerTobValid]
+  );
 
-  const partnerChart = useMemo(() => castChart(partnerBirth, { ayanMode, rotateHouse: 1 }), [partnerBirth, ayanMode]);
+  const partnerChart = useMemo(() => castChart(safePartnerBirth, { ayanMode, rotateHouse: 1 }), [safePartnerBirth, ayanMode]);
   const partnerKc = useMemo(() => analyzeKhullarChart(partnerChart), [partnerChart]);
 
   const matchRes = useMemo(() => {
@@ -39,6 +47,95 @@ export default function MatchHoraryTab({
     [horLoc, rpNow, horaryMode, horaryNum, selectedEvent, ayanMode, birth.gender]
   );
 
+  // Compact collapsible Partner / Co-Twin editor shared cleanly by Matchmaking & Twins (zero clutter when collapsed)
+  const partnerBar = (
+    <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-extrabold">Chart B ({mthSub === 'twins' ? 'Co-Twin' : 'Partner'}): {partnerBirth.name} ({partnerBirth.gender})</span>
+          <span className={`font-mono ${mutedCls}`}>{partnerBirth.dob} {partnerBirth.tob} • {partnerBirth.place} ({partnerBirth.tzOverride !== '' && partnerBirth.tzOverride !== undefined ? `UTC${Number(partnerBirth.tzOverride) >= 0 ? '+' : ''}${partnerBirth.tzOverride}` : partnerBirth.tzName})</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            value=""
+            onChange={(e) => {
+              const ref = BOOK_REFERENCE_CHARTS.find((c) => c.id === e.target.value);
+              if (ref) setPartnerBirth(ref.data);
+            }}
+            className={`px-2 py-1 rounded-lg border ${inputCls}`}
+          >
+            <option value="">Load Preset...</option>
+            {BOOK_REFERENCE_CHARTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+          <button
+            type="button"
+            onClick={() => setEditPartnerOpen((v) => !v)}
+            className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}
+          >
+            Edit Chart B {editPartnerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {editPartnerOpen && (
+        <div className={`pt-2.5 border-t grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+          <label className="space-y-1">
+            <span className={`font-bold ${mutedCls}`}>Name &amp; Gender</span>
+            <div className="flex gap-1">
+              <input value={partnerBirth.name} onChange={(e) => setPartnerBirth({ ...partnerBirth, name: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`} />
+              <select value={partnerBirth.gender} onChange={(e) => setPartnerBirth({ ...partnerBirth, gender: e.target.value })} className={`px-2 py-1.5 rounded-lg border ${inputCls}`}>
+                <option value="M">M</option>
+                <option value="F">F</option>
+              </select>
+            </div>
+          </label>
+          <label className="space-y-1">
+            <span className={`font-bold ${mutedCls}`}>Date &amp; Time (HH:MM:SS)</span>
+            <div className="flex gap-1">
+              <input type="date" value={partnerBirth.dob} onChange={(e) => setPartnerBirth({ ...partnerBirth, dob: e.target.value })} className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`} />
+              <input
+                value={partnerBirth.tob}
+                onChange={(e) => setPartnerBirth({ ...partnerBirth, tob: e.target.value })}
+                onBlur={() => { if (isValidTimeStr(partnerBirth.tob)) setPartnerBirth((p) => ({ ...p, tob: normalizeTimeInput(p.tob) })); }}
+                className={`w-24 px-2 py-1.5 rounded-lg border font-mono ${partnerTobValid ? inputCls : 'border-rose-500 bg-rose-500/10 text-rose-600'}`}
+              />
+            </div>
+            {!partnerTobValid && <span className="text-[10px] font-bold text-rose-500">Use HH:MM:SS</span>}
+          </label>
+          <label className="space-y-1">
+            <span className={`font-bold ${mutedCls}`}>City Preset</span>
+            <select
+              value=""
+              onChange={(e) => {
+                const c = CITY_PRESETS.find((x) => x.name === e.target.value);
+                if (c) setPartnerBirth((p) => ({ ...p, place: c.name, lat: c.lat, lon: c.lon, tzName: c.tzName, tzOverride: '' }));
+              }}
+              className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`}
+            >
+              <option value="">Select City...</option>
+              {CITY_PRESETS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className={`font-bold ${mutedCls}`}>Lat / Lon &amp; Timezone</span>
+            <div className="flex gap-1">
+              <input type="number" step="0.0001" value={partnerBirth.lat} onChange={(e) => setPartnerBirth({ ...partnerBirth, lat: Number(e.target.value) })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border ${inputCls}`} title="Latitude" />
+              <input type="number" step="0.0001" value={partnerBirth.lon} onChange={(e) => setPartnerBirth({ ...partnerBirth, lon: Number(e.target.value) })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border ${inputCls}`} title="Longitude" />
+              <input type="number" step="0.5" placeholder="UTC±h" value={partnerBirth.tzOverride ?? ''} onChange={(e) => setPartnerBirth({ ...partnerBirth, tzOverride: e.target.value })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border font-mono ${inputCls}`} title="Manual UTC Offset (hrs)" />
+            </div>
+            <select
+              value={TIMEZONE_PRESETS.some((t) => t.tz === partnerBirth.tzName) ? partnerBirth.tzName : 'Asia/Kolkata'}
+              onChange={(e) => setPartnerBirth({ ...partnerBirth, tzName: e.target.value, tzOverride: '' })}
+              className={`w-full px-2 py-1 rounded-lg border text-[11px] ${inputCls}`}
+            >
+              {TIMEZONE_PRESETS.map((t) => <option key={t.tz} value={t.tz}>{t.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-4 text-xs">
       {guideMode && <GuideBanner darkMode={darkMode} cardKey={`mth:${mthSub}`} onOpenLearn={onOpenLearn} />}
@@ -51,22 +148,11 @@ export default function MatchHoraryTab({
         ))}
       </div>
 
+      {(mthSub === 'match' || mthSub === 'twins') && partnerBar}
+
       {mthSub === 'match' && (
         <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-extrabold text-sm">7-Step Horoscope Matchmaking (Kalamsa Ch. 10 — {matchRes.passedCount}/7 Pass)</h3>
-            <select
-              value=""
-              onChange={(e) => {
-                const ref = BOOK_REFERENCE_CHARTS.find((c) => c.id === e.target.value);
-                if (ref) setPartnerBirth(ref.data);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}
-            >
-              <option value="">Load Partner Preset ({partnerBirth.name}, {partnerBirth.gender})...</option>
-              {BOOK_REFERENCE_CHARTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select>
-          </div>
+          <h3 className="font-extrabold text-sm">7-Step Horoscope Matchmaking (Kalamsa Ch. 10 — {matchRes.passedCount}/7 Pass)</h3>
           <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{explainMatchSummary(matchRes)}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 1 — All 4 RPs Cross-Link:</b> <StatusBadge status={matchRes.step1 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
@@ -130,13 +216,36 @@ export default function MatchHoraryTab({
 
       {mthSub === 'horary' && (
         <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {setSelectedEventId && (
+              <div className="min-w-[240px] flex-1 max-w-[320px]">
+                <EventPicker value={selectedEventId} onChange={setSelectedEventId} darkMode={darkMode} compact />
+              </div>
+            )}
             <select value={horaryMode} onChange={(e) => setHoraryMode(e.target.value)} className={`px-3 py-1.5 rounded-xl border font-bold ${inputCls}`}>
               <option value="number">1–2193 Sub-Sub Number</option>
               <option value="prashna">Instant Prashna (Now)</option>
             </select>
             {horaryMode === 'number' && (
-              <input type="number" min={1} max={2193} value={horaryNum} onChange={(e) => setHoraryNum(Number(e.target.value))} className={`w-28 px-3 py-1.5 rounded-xl border font-mono font-bold ${inputCls}`} />
+              <div className="inline-flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={2193}
+                  value={horaryNum}
+                  onChange={(e) => setHoraryNum(clampHoraryNumber(e.target.value))}
+                  aria-label="Horary Number 1 to 2193"
+                  className={`w-24 px-2.5 py-1.5 rounded-xl border font-mono font-bold ${inputCls}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setHoraryNum(Math.floor(Math.random() * 2193) + 1)}
+                  title="Pick a random Horary number (1–2193)"
+                  className={`p-1.5 rounded-xl border ${btnSoftCls}`}
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
             {setJudgmentLoc && (
               <div className="inline-flex items-center gap-1.5">
@@ -153,10 +262,17 @@ export default function MatchHoraryTab({
                 </select>
               </div>
             )}
-            <span className={mutedCls}>
-              Judgment: <b>{horaryData.dStr} {horaryData.tStr}</b> ({horaryData.place}) • Vedic Day Lord: <b>{horaryData.dayLord}</b> • Total Arcs: <b>{HORARY_2193.length}</b>
-            </span>
+            {setRpNow && (
+              <button type="button" onClick={() => setRpNow(new Date())} className={`px-2.5 py-1.5 rounded-xl border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}>
+                <RefreshCw className="w-3 h-3" /> Now
+              </button>
+            )}
           </div>
+
+          <div className={`text-[11px] ${mutedCls}`}>
+            Judgment: <b>{horaryData.dStr} {horaryData.tStr}</b> ({horaryData.place}) • Vedic Day Lord: <b>{horaryData.dayLord}</b> • Total Arcs: <b>{HORARY_2193.length}</b>
+          </div>
+
           <div className={`p-2.5 rounded-xl border font-semibold ${subCardCls}`}>{explainHoraryVerdict(horaryData.c11Eval.status, horaryData.priEval.status, selectedEvent.name)}</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className={`p-3 rounded-xl border ${subCardCls}`}>

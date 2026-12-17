@@ -130,3 +130,52 @@ export function buildMacroEraMap(natalChart, maxAge = 80, step = 10, natalKc = n
   }
   return eras;
 }
+
+// Stage 2 (Exact Timing): Macro Progressed Ascendant Sign-Lord Eras overlapping [startDate, endDate]
+export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDate, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
+  const msPerYr = getMsPerYear(yearDays);
+  const sMs = Date.parse(`${startDate}T00:00:00Z`);
+  const eMs = Date.parse(`${endDate}T23:59:59Z`);
+  if (Number.isNaN(sMs) || Number.isNaN(eMs) || eMs < sMs) return [];
+
+  const startAge = Math.max(0, (sMs - natalChart.utcMs) / msPerYr);
+  const endAge = Math.max(startAge, (eMs - natalChart.utcMs) / msPerYr);
+  const stepYears = Math.min(0.5, Math.max(0.1, (endAge - startAge) / 24));
+  const eras = [];
+  let prevSign = -1;
+  let cur = null;
+
+  for (let age = startAge; age <= endAge + 1e-6; age += stepYears) {
+    const clampedAge = Math.min(age, endAge);
+    const ascDeg = progressLongitude(natalChart.cusps[0].deg, clampedAge);
+    const sub = getSubdivisions(ascDeg);
+    const curYear = new Date(natalChart.utcMs + clampedAge * msPerYr).getUTCFullYear();
+
+    if (sub.signIdx !== prevSign) {
+      if (cur) {
+        cur.endAge = Number(clampedAge.toFixed(1));
+        cur.endYear = curYear;
+        eras.push(cur);
+      }
+      const rlEval = evalPlanetStrict(natalChart, natalKc, sub.rl, ev);
+      cur = {
+        signIdx: sub.signIdx,
+        sign: SIGNS[sub.signIdx].name,
+        short: SIGNS[sub.signIdx].short,
+        rl: sub.rl,
+        stl: sub.stl,
+        ssl: sub.ssl,
+        startAge: Number(clampedAge.toFixed(1)),
+        endAge: Number(endAge.toFixed(1)),
+        startYear: curYear,
+        endYear: new Date(eMs).getUTCFullYear(),
+        status: rlEval.status,
+        pass: rlEval.pass,
+      };
+      prevSign = sub.signIdx;
+    }
+    if (clampedAge >= endAge) break;
+  }
+  if (cur) eras.push(cur);
+  return eras;
+}

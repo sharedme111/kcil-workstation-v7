@@ -6,26 +6,29 @@ import { evalPlanetStrict } from '../engine/promise.js';
 import { evaluateMarkeshCriteria } from '../engine/dasha.js';
 import { buildMacroEraMap, castProgressedChart } from '../engine/progression.js';
 import { evaluateTransitDay } from '../engine/transit.js';
-import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
+import { isValidTimeStr, normalizeTimeInput } from '../engine/uxHelpers.js';
+import { EventPicker, GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function ProgressionTransitTab({
-  chart, kc, birth, ayanMode, dashaYearDays,
-  selectedEvent, progSub, setProgSub,
+  chart, kc, birth, todayStr, ayanMode, dashaYearDays,
+  selectedEventId, setSelectedEventId, selectedEvent, progSub, setProgSub,
   targetDate, setTargetDate, targetTime, setTargetTime,
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
+  const timeValid = isValidTimeStr(targetTime);
+  const safeTime = timeValid ? targetTime : normalizeTimeInput(targetTime, '12:00:00');
 
   const progData = useMemo(
-    () => castProgressedChart(chart, birth, targetDate, targetTime, selectedEvent.primary, dashaYearDays),
-    [chart, birth, targetDate, targetTime, selectedEvent.primary, dashaYearDays]
+    () => castProgressedChart(chart, birth, targetDate, safeTime, selectedEvent.primary, dashaYearDays),
+    [chart, birth, targetDate, safeTime, selectedEvent.primary, dashaYearDays]
   );
 
   const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10, kc), [chart, kc]);
 
   const trData = useMemo(
-    () => evaluateTransitDay(chart, kc, birth, targetDate, targetTime, selectedEvent, { ayanMode, dashaYearDays }),
-    [chart, kc, birth, targetDate, targetTime, selectedEvent, ayanMode, dashaYearDays]
+    () => evaluateTransitDay(chart, kc, birth, targetDate, safeTime, selectedEvent, { ayanMode, dashaYearDays }),
+    [chart, kc, birth, targetDate, safeTime, selectedEvent, ayanMode, dashaYearDays]
   );
 
   const deathEvent = useMemo(
@@ -42,15 +45,52 @@ export default function ProgressionTransitTab({
     <div className="space-y-4 text-xs">
       {guideMode && <GuideBanner darkMode={darkMode} cardKey={`progressed:${progSub}`} onOpenLearn={onOpenLearn} />}
 
-      <div className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
-        <div className="flex gap-1.5 font-bold">
-          <button type="button" onClick={() => setProgSub('progressed')} className={`px-3 py-1.5 rounded-xl border ${progSub === 'progressed' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>Full Progressed Chart &amp; Era</button>
-          <button type="button" onClick={() => setProgSub('transit')} className={`px-3 py-1.5 rounded-xl border ${progSub === 'transit' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>L11 Transit, Markesh &amp; Zero Longevity</button>
+      <div className={`rounded-2xl border p-3.5 space-y-2.5 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap gap-1.5 font-bold">
+            <button type="button" onClick={() => setProgSub('progressed')} className={`px-3 py-1.5 rounded-xl border ${progSub === 'progressed' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>Full Progressed Chart &amp; Era</button>
+            <button type="button" onClick={() => setProgSub('transit')} className={`px-3 py-1.5 rounded-xl border ${progSub === 'transit' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>L11 Transit, Markesh &amp; Zero Longevity</button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {setSelectedEventId && (
+              <div className="min-w-[220px] max-w-[280px]">
+                <EventPicker value={selectedEventId} onChange={setSelectedEventId} darkMode={darkMode} compact />
+              </div>
+            )}
+            <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
+            <input
+              value={targetTime}
+              onChange={(e) => setTargetTime(e.target.value)}
+              onBlur={() => { if (isValidTimeStr(targetTime)) setTargetTime(normalizeTimeInput(targetTime)); }}
+              title={timeValid ? 'Target local time (HH:MM:SS)' : 'Invalid time — use HH:MM:SS'}
+              className={`w-24 px-2.5 py-1.5 rounded-lg border font-mono ${timeValid ? inputCls : 'border-rose-500 bg-rose-500/10 text-rose-600'}`}
+            />
+            {todayStr && (
+              <button type="button" onClick={() => { setTargetDate(todayStr); setTargetTime('12:00:00'); }} className={`px-2.5 py-1.5 rounded-lg border font-bold ${btnSoftCls}`}>
+                Today
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
-          <input value={targetTime} onChange={(e) => setTargetTime(e.target.value)} className={`w-24 px-2.5 py-1.5 rounded-lg border font-mono ${inputCls}`} />
-        </div>
+        {(birth.events || []).length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="opacity-70 font-bold">Stored Life Events:</span>
+            {birth.events.map((ev) => (
+              <button
+                key={ev.id}
+                type="button"
+                onClick={() => {
+                  if (setSelectedEventId) setSelectedEventId(ev.eventId);
+                  setTargetDate(ev.date);
+                  setTargetTime('12:00:00');
+                }}
+                className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-300 font-semibold hover:bg-amber-500/20"
+              >
+                {ev.label} ({ev.date})
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {progSub === 'progressed' ? (
