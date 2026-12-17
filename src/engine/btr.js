@@ -1,6 +1,8 @@
 import { DEFAULT_DASHA_YEAR_DAYS, SIGNS, TATTVA_TABLE, WEEKDAY_START_TATTVA } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
-import { computeSunriseLocalMinutes, parseDateTimeUTC, resolveTzOffsetHours, shiftTimeStr } from '../ephemeris/swissWasm.js';
+import {
+  computeSunriseLocalMinutes, formatDateInTimezone, parseDateTimeUTC, resolveTzOffsetHours, shiftTimeStr,
+} from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
@@ -35,10 +37,28 @@ export function evaluateBtrGates(chart, kc, gender = 'M', tob = '12:00:00', dash
   return { g1, g2, g3, g3SSL2, g4, g5, score, birthPrana: bd.PrD, ssl2, isRounded };
 }
 
-// G4 (P1): 5-Clock Multi-Event Calibration Sweep (Promise + Dasha + Full Progressed Chart + Strict L11 Transit)
+// Helper: Evaluate a single life event across all 4 timing clocks on a candidate rectified chart
+function checkEventOnCandidate(cChart, cKc, birth, candTob, ce, ayanMode, dashaYearDays) {
+  const evObj = APPENDIX_B_EVENTS.find((e) => e.id === ce.eventId) || APPENDIX_B_EVENTS[0];
+  const priOk = evalPlanetStrict(cChart, cKc, cChart.cusps[evObj.primary - 1].ssl, evObj, { isPrimaryCuspSSL: true }).pass;
+  const { utcMs } = parseDateTimeUTC(ce.date, '12:00:00', birth.tzName, birth.tzOverride);
+  const da = computeDashaAt(cChart.utcMs, cChart.planets.Mo.deg, utcMs, dashaYearDays);
+  const dashaOk = evalPlanetStrict(cChart, cKc, da.AD, evObj, { strictDashaEssential: true }).pass
+    && evalPlanetStrict(cChart, cKc, da.PD, evObj, { strictDashaEssential: true }).pass;
+  const pr = castProgressedChart(cChart, { ...birth, tob: candTob }, ce.date, '12:00:00', evObj.primary, dashaYearDays);
+  const progOk = evalPlanetStrict(pr.chart, pr.kc, da.AD, evObj).pass && evalPlanetStrict(pr.chart, pr.kc, da.PD, evObj).pass;
+  const tr = castChart({ ...birth, dob: ce.date, tob: '12:00:00' }, { ayanMode, rotateHouse: 1 });
+  const trRow = evalTransitPlanetL11(cChart, cKc, tr, evObj.inauspicious ? 'Sa' : 'Ju', evObj);
+  const trOk = trRow.gatePass || (trRow.gate3 && trRow.excitationPass);
+  return priOk && dashaOk && progOk && trOk;
+}
+
+// G4 (P1) + Safeguard #2: 5-Clock Multi-Event Calibration Sweep with Blind Holdout Validation
 export function runMultiEventCalibrationSweep(birth, opts = {}) {
   const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, rangeSec = 120, stepSec = 15 } = opts;
   const evs = birth.events || [];
+  const trainEvs = evs.filter((e) => !e.isHoldout);
+  const holdoutEvs = evs.filter((e) => e.isHoldout);
   const rows = [];
 
   for (let delta = -rangeSec; delta <= rangeSec; delta += stepSec) {
@@ -48,33 +68,68 @@ export function runMultiEventCalibrationSweep(birth, opts = {}) {
     const asc = cChart.cusps[0];
     const btr = evaluateBtrGates(cChart, cKc, birth.gender, candTob, dashaYearDays);
 
-    const evRes = evs.map((ce) => {
-      const evObj = APPENDIX_B_EVENTS.find((e) => e.id === ce.eventId) || APPENDIX_B_EVENTS[0];
-      const priOk = evalPlanetStrict(cChart, cKc, cChart.cusps[evObj.primary - 1].ssl, evObj, { isPrimaryCuspSSL: true }).pass;
-      const { utcMs } = parseDateTimeUTC(ce.date, '12:00:00', birth.tzName, birth.tzOverride);
-      const da = computeDashaAt(cChart.utcMs, cChart.planets.Mo.deg, utcMs, dashaYearDays);
-      const dashaOk = evalPlanetStrict(cChart, cKc, da.AD, evObj).pass && evalPlanetStrict(cChart, cKc, da.PD, evObj).pass;
-      const pr = castProgressedChart(cChart, { ...birth, tob: candTob }, ce.date, '12:00:00', evObj.primary, dashaYearDays);
-      const progOk = evalPlanetStrict(pr.chart, pr.kc, da.AD, evObj).pass && evalPlanetStrict(pr.chart, pr.kc, da.PD, evObj).pass;
-      const tr = castChart({ ...birth, dob: ce.date, tob: '12:00:00' }, { ayanMode, rotateHouse: 1 });
-      const trRow = evalTransitPlanetL11(cChart, cKc, tr, evObj.inauspicious ? 'Sa' : 'Ju', evObj);
-      const trOk = trRow.gatePass || (trRow.gate3 && trRow.excitationPass);
-      return priOk && dashaOk && progOk && trOk;
-    });
+    const evRes = evs.map((ce) => checkEventOnCandidate(cChart, cKc, birth, candTob, ce, ayanMode, dashaYearDays));
+    const trainPassed = evs.reduce((acc, ce, idx) => acc + (!ce.isHoldout && evRes[idx] ? 1 : 0), 0);
+    const holdoutPassed = evs.reduce((acc, ce, idx) => acc + (ce.isHoldout && evRes[idx] ? 1 : 0), 0);
 
-    rows.push({ delta, tob: candTob, ascSSL: asc.ssl, arc: asc.ssArcPct, btrScore: btr.score, evRes });
+    rows.push({
+      delta,
+      tob: candTob,
+      ascSSL: asc.ssl,
+      arc: asc.ssArcPct,
+      btrScore: btr.score,
+      evRes,
+      trainPassed,
+      trainTotal: trainEvs.length,
+      holdoutPassed,
+      holdoutTotal: holdoutEvs.length,
+    });
   }
   return rows;
 }
 
-// D13 (P2): 6-Level Live Ruling Planets + YTH Ch. 3 AM/PM Band + Ranked RPs (SSSS -> RL)
-// + Indirect RP Qualification (planets in Star/Sub/SSL of a direct RP, & nodes via reps) + Retrograde RP Cautions
-export function computeLiveRulingPlanets(birth, nowDate = new Date(), ayanMode = 'hourly') {
-  const dStr = nowDate.toISOString().slice(0, 10);
-  const tStr = nowDate.toTimeString().slice(0, 8);
-  const rpChart = castChart({ ...birth, dob: dStr, tob: tStr }, { ayanMode, rotateHouse: 1 });
+// Fix #5: Sunrise-to-Sunrise Vedic Day Lord Helper (rolls over at local sunrise, NOT midnight!)
+export function computeVedicDayLord(dob, tob, lat, lon, tzOffsetHours) {
   const dayLords = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa'];
-  const dayLord = dayLords[nowDate.getDay()];
+  const [y, mo, d] = dob.split('-').map(Number);
+  const [hh, mm, ss] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
+  const localMins = hh * 60 + mm + ss / 60;
+  const sunriseMins = computeSunriseLocalMinutes(dob, lat, lon, tzOffsetHours);
+  let weekday = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  const beforeSunrise = localMins < sunriseMins;
+  if (beforeSunrise) weekday = (weekday + 6) % 7;
+  const srH = String(Math.floor(sunriseMins / 60) % 24).padStart(2, '0');
+  const srM = String(Math.floor(sunriseMins % 60)).padStart(2, '0');
+  return {
+    dayLord: dayLords[weekday],
+    weekday,
+    sunriseStr: `${srH}:${srM}`,
+    beforeSunrise,
+  };
+}
+
+// Fix #5 + D13 (P2): 6-Level Live Ruling Planets at Astrologer's Judgment Location
+// - Uses formatDateInTimezone() (eliminates UTC-date / local-clock mixing!)
+// - Computes Day Lord strictly sunrise-to-sunrise (NOT midnight!)
+// - Includes YTH Ch. 3 AM/PM Band, Ranked RPs (SSSS->RL), D13 Indirect RPs & Retrograde RP Cautions
+export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayanMode = 'hourly') {
+  const tzName = locationCtx.tzName || 'Asia/Kolkata';
+  const tzOverride = locationCtx.tzOverride ?? '';
+  const { dob: dStr, tob: tStr, offsetHours } = formatDateInTimezone(nowDate, tzName, tzOverride);
+  const rpChart = castChart(
+    {
+      ...locationCtx,
+      dob: dStr,
+      tob: tStr,
+      tzName,
+      tzOverride,
+    },
+    { ayanMode, rotateHouse: 1 }
+  );
+  const { dayLord, sunriseStr, beforeSunrise } = computeVedicDayLord(
+    dStr, tStr, locationCtx.lat, locationCtx.lon, offsetHours
+  );
+
   const asc = rpChart.cusps[0];
   const moon = rpChart.planets.Mo;
   const sun = rpChart.planets.Su;
@@ -114,7 +169,7 @@ export function computeLiveRulingPlanets(birth, nowDate = new Date(), ayanMode =
     }
   }
 
-  // D13: Retrograde RP Caution (exclude Ra/Ke since nodes are always mean-retrograde; flag true planets with speed < 0)
+  // D13: Retrograde RP Caution (exclude Ra/Ke; flag true planets with speed < 0)
   const trueRetroPlanets = new Set(
     allPlanets.filter((p) => p !== 'Ra' && p !== 'Ke' && rpChart.planets[p]?.isRetrograde)
   );
@@ -129,6 +184,10 @@ export function computeLiveRulingPlanets(birth, nowDate = new Date(), ayanMode =
   return {
     dStr,
     tStr,
+    tzName,
+    place: locationCtx.place || locationCtx.name || 'Judgment Location',
+    sunriseStr,
+    beforeSunrise,
     dayLord,
     asc,
     moon,

@@ -1,7 +1,7 @@
 {
   "name": "kcil-workstation-v7",
   "private": true,
-  "version": "7.2.1",
+  "version": "7.3.0",
   "description": "S.P. Khullar KCIL (Khullar's Cuspal Interlinks) Workstation v7.0 with swisseph-wasm & strict book rules engine",
   "type": "module",
   "scripts": {

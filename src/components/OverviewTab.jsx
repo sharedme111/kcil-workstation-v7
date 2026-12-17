@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Search, Shield, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Flame, Search, Shield, Sparkles, XCircle } from 'lucide-react';
 import { toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS, APPENDIX_B_META } from '../data/appendixB.js';
 import { explainBtrSummary, translatePromise } from '../data/guidance.js';
-import { evalPlanetStrict } from '../engine/promise.js';
+import { computeActiveRightNowThemes, evalPlanetStrict } from '../engine/promise.js';
 import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 const RADAR_IDS = [
@@ -13,6 +13,7 @@ const RADAR_IDS = [
 
 export default function OverviewTab({
   birth, chart, kc, btrIntegrity, liveNow, todayStr,
+  practitionerMode = false,
   smartQuery, setSmartQuery, onFindDates, guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, mutedCls } = getThemeTokens(darkMode);
@@ -23,11 +24,88 @@ export default function OverviewTab({
     return APPENDIX_B_EVENTS.filter((e) => e.name.toLowerCase().includes(q) || `h${e.house}`.includes(q)).slice(0, 12);
   }, [smartQuery]);
 
+  // Safeguard #3: Reverse Dasha Consultation View ("What Is Active Right Now?")
+  const activeThemes = useMemo(
+    () => computeActiveRightNowThemes(chart, kc, liveNow.d, { includeSensitive: practitionerMode, limit: 6 }),
+    [chart, kc, liveNow.d, practitionerMode]
+  );
+
   return (
     <div className="space-y-4">
       {guideMode && (
         <GuideBanner darkMode={darkMode} cardKey="overview" onOpenLearn={onOpenLearn} />
       )}
+
+      {/* Safeguard #3: Reverse Dasha Consultation Card ("What Is Active Right Now?") */}
+      <div className={`rounded-2xl border p-4 space-y-3 text-xs ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-500" /> What Is Active Right Now? ({liveNow.d.MD} – {liveNow.d.AD} – {liveNow.d.PD})
+            </h2>
+            <p className={`text-[11px] mt-0.5 ${mutedCls}`}>
+              Automatic reverse scan across all 115 Appendix B themes promised natally and activated by your running Mahadasha, Bhukti &amp; Antara.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 font-bold">
+            {activeThemes.totalOpportunities} Opportunities • {activeThemes.totalCautions} Cautions
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className={`p-3 rounded-xl border space-y-2 ${subCardCls}`}>
+            <div className="font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Top Active Opportunities (Click to Time Dates)
+            </div>
+            {activeThemes.opportunities.length === 0 ? (
+              <div className={mutedCls}>No strong auspicious events simultaneously pass Natal Promise + current AD &amp; PD.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {activeThemes.opportunities.map((item) => (
+                  <button
+                    key={item.ev.id}
+                    type="button"
+                    onClick={() => onFindDates(item.ev.id)}
+                    className={`w-full p-2 rounded-lg border text-left flex items-center justify-between gap-2 hover:border-emerald-500 transition ${cardCls}`}
+                  >
+                    <div>
+                      <div className="font-bold">H{item.ev.house}: {item.ev.name}</div>
+                      <div className={`text-[10px] ${mutedCls}`}>Promise:{item.promiseStatus} • AD:{item.adStatus} • PD:{item.pdStatus}</div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className={`p-3 rounded-xl border space-y-2 ${subCardCls}`}>
+            <div className="font-extrabold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5" /> Active Areas Needing Care / Caution
+            </div>
+            {activeThemes.cautions.length === 0 ? (
+              <div className={mutedCls}>No major inauspicious themes simultaneously activated in current AD &amp; PD.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {activeThemes.cautions.map((item) => (
+                  <button
+                    key={item.ev.id}
+                    type="button"
+                    onClick={() => onFindDates(item.ev.id)}
+                    className={`w-full p-2 rounded-lg border text-left flex items-center justify-between gap-2 hover:border-amber-500 transition ${cardCls}`}
+                  >
+                    <div>
+                      <div className="font-bold">H{item.ev.house}: {item.ev.name}</div>
+                      <div className={`text-[10px] ${mutedCls}`}>Promise:{item.promiseStatus} • AD:{item.adStatus} • PD:{item.pdStatus}</div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Plain-English Event Search */}

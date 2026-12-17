@@ -3,11 +3,12 @@ import {
   getLongevityHouseSets, norm360,
 } from '../ephemeris/constants.js';
 import { castChart, getBadhakaHouse, getBhavaForDeg, getSubdivisions } from '../ephemeris/cusps.js';
-import { recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
+import { formatDateInTimezone, recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
 import { enumerateQualifyingWindows } from './dasha.js';
+import { computeVedicDayLord } from './btr.js';
 
 // 1-2193 Sub-Sub Horary Table Builder (2187 arcs + 6 sign-boundary splits = 2193)
 export function buildHorary2193Table() {
@@ -47,12 +48,63 @@ export function buildHorary2193Table() {
 
 export const HORARY_2193 = buildHorary2193Table();
 
-// Cast 1-2193 Sub-Sub Horary using True Placidus Recasting (NOT linear cusp shift!)
-export function castHoraryChart(birth, nowDate, horaryMode, horaryNum, selectedEvent, ayanMode = 'hourly') {
-  const dStr = nowDate.toISOString().slice(0, 10);
-  const tStr = nowDate.toTimeString().slice(0, 8);
+// Fix #8: Kalamsa Ch. 12 pp. 265-266 Horary Child-Gender Case (a) / Case (b) Evaluation
+export function evaluateHoraryChildGender(hChart, querentGender = 'M') {
+  const cuspNum = querentGender === 'F' ? 11 : 5;
+  const sslP = hChart.cusps[cuspNum - 1].ssl;
+  const sslObj = hChart.planets[sslP];
+  const stlObj = hChart.planets[sslObj.stl];
+  const subObj = hChart.planets[sslObj.sl];
+  const ssl2Obj = hChart.planets[sslObj.ssl];
+  const moStlObj = hChart.planets[hChart.planets.Mo.stl];
+
+  const sslGender = SIGNS[sslObj.signIdx].gender;   // 'M' | 'F'
+  const stlGender = SIGNS[stlObj.signIdx].gender;   // 'M' | 'F'
+  const subGender = SIGNS[subObj.signIdx].gender;   // 'M' | 'F'
+  const ssl2Gender = SIGNS[ssl2Obj.signIdx].gender; // 'M' | 'F'
+  const moGender = SIGNS[moStlObj.signIdx].gender;  // 'M' | 'F'
+
+  // Case (a): SSL sign gender and its Star Lord (and Sub Lord) agree -> Direct determination
+  const isCaseA = sslGender === stlGender && sslGender === subGender;
+  let finalCode = sslGender;
+  let caseType = 'Case (a) — Unanimous Agreement';
+  let reasoning = `C${cuspNum} SSL (${sslP} in ${SIGNS[sslObj.signIdx].short}:${sslGender}), Star (${sslObj.stl}:${stlGender}), and Sub (${sslObj.sl}:${subGender}) all agree.`;
+
+  if (!isCaseA) {
+    // Case (b): Conflicting genders -> resolve via Sub-Sub Lord (SSL²) & Horary Moon Star Lord tie-breaker
+    caseType = 'Case (b) — Conflict Tie-Break (SSL² & Moon StL)';
+    const votesM = [sslGender, subGender, ssl2Gender, moGender].filter((g) => g === 'M').length;
+    finalCode = votesM >= 2 ? (votesM === 2 ? ssl2Gender : 'M') : 'F';
+    reasoning = `C${cuspNum} SSL (${sslP}:${sslGender}) vs Star (${sslObj.stl}:${stlGender}) / Sub (${sslObj.sl}:${subGender}) split → resolved via SSL² (${sslObj.ssl}:${ssl2Gender}) & Moon StL (${hChart.planets.Mo.stl}:${moGender}).`;
+  }
+
+  return {
+    cuspNum,
+    sslPlanet: sslP,
+    caseType,
+    finalCode,
+    label: `${finalCode === 'M' ? 'Male' : 'Female'} (${caseType})`,
+    reasoning,
+  };
+}
+
+// Fix #5 + Fix #8: Cast 1-2193 Sub-Sub Horary at Astrologer's Judgment Location using True Placidus Recasting
+export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, selectedEvent, ayanMode = 'hourly', querentGender = 'M') {
+  const tzName = locationCtx.tzName || 'Asia/Kolkata';
+  const tzOverride = locationCtx.tzOverride ?? '';
+  const { dob: dStr, tob: tStr, offsetHours } = formatDateInTimezone(nowDate, tzName, tzOverride);
   const slot = HORARY_2193[Math.max(0, Math.min(HORARY_2193.length - 1, (Number(horaryNum) || 1) - 1))];
-  const base = castChart({ ...birth, dob: dStr, tob: tStr }, { ayanMode, rotateHouse: 1 });
+  const base = castChart(
+    {
+      ...locationCtx,
+      dob: dStr,
+      tob: tStr,
+      tzName,
+      tzOverride,
+    },
+    { ayanMode, rotateHouse: 1 }
+  );
+  const vedicDay = computeVedicDayLord(dStr, tStr, locationCtx.lat, locationCtx.lon, offsetHours);
   let hChart = base;
 
   if (horaryMode === 'number' && slot) {
@@ -84,20 +136,36 @@ export function castHoraryChart(birth, nowDate, horaryMode, horaryNum, selectedE
   const c11Eval = evalPlanetStrict(hChart, hKc, c11SSL, selectedEvent);
   const priEval = evalPlanetStrict(hChart, hKc, priSSL, selectedEvent, { isPrimaryCuspSSL: true });
   const c11LinkedToPri = hKc.areRelated(c11SSL, priSSL);
-  const c5SSL = hChart.cusps[4].ssl;
-  const childGender = SIGNS[hChart.planets[c5SSL].signIdx].gender === 'M' ? 'Male (Odd Sign)' : 'Female (Even Sign)';
+  const childGenderDetails = evaluateHoraryChildGender(hChart, querentGender);
 
-  return { slot, hChart, hKc, c11SSL, priSSL, c11Eval, priEval, c11LinkedToPri, childGender };
+  return {
+    slot,
+    dStr,
+    tStr,
+    tzName,
+    place: locationCtx.place || locationCtx.name || 'Judgment Location',
+    dayLord: vedicDay.dayLord,
+    sunriseStr: vedicDay.sunriseStr,
+    hChart,
+    hKc,
+    c11SSL,
+    priSSL,
+    c11Eval,
+    priEval,
+    c11LinkedToPri,
+    childGender: childGenderDetails.label,
+    childGenderDetails,
+  };
 }
 
 /**
- * Full Kalamsa Ch. 10 7-Step Horoscope Matchmaking + D14 Fix:
+ * Full Kalamsa Ch. 10 7-Step Horoscope Matchmaking + D14 Fix + p.328 Partner-Short-Life 7th-Cusp Guard:
  * Step 1: Cross-check all 4 RPs (Asc SSL/SL & Moon StL/RL)
  * Step 2: Individual 7th-Cusp Marriage Promise on both charts
  * Step 3: Mutual 7th-Cusp SSL harmony (D4 SSL depth)
  * Step 4: Divorce / Separation Guard (h7_divorce)
  * Step 5 (D14): Progeny Potential — 5th Cusp for Male, 11th Cusp for Female!
- * Step 6: Kalamsa p. 328 Partner-Short-Life Guard (Modality-aware Longevity / Maraka check)
+ * Step 6: Kalamsa p. 328 Partner-Short-Life Guard (Own 1st Longevity + Partner 7th-SSL Maraka/8th-from-7th check)
  * Step 7: 5-Year Synchronized Marriage MD-AD-PD Overlap Window
  */
 export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, opts = {}) {
@@ -144,13 +212,20 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
   const step5 = !aProg.denied && !bProg.denied && (aProg.pass || bProg.pass);
 
   // Step 6: Kalamsa p. 328 Partner-Short-Life Guard
+  // (a) Own 1st-cusp longevity not denied AND (b) Partner's 7th SSL does not strongly trigger 8th-from-7th (2) / Maraka (8, 6, 12) without 5/7/11
   const lonA = getLongevityHouseSets(chartA.cusps[0].signIdx);
   const lonB = getLongevityHouseSets(chartB.cusps[0].signIdx);
   const lifeEvA = { primary: 1, supporting: lonA.life.filter((h) => h !== 1), negation: lonA.maraka };
   const lifeEvB = { primary: 1, supporting: lonB.life.filter((h) => h !== 1), negation: lonB.maraka };
   const aLife = evalPlanetStrict(chartA, kcA, chartA.cusps[0].ssl, lifeEvA);
   const bLife = evalPlanetStrict(chartB, kcB, chartB.cusps[0].ssl, lifeEvB);
-  const step6 = !aLife.denied && !bLife.denied;
+
+  const partnerShortEv = { primary: 7, supporting: [2, 6, 8, 12], negation: [5, 11], inauspicious: true };
+  const aPartnerShort = evalPlanetStrict(chartA, kcA, chartA.cusps[6].ssl, partnerShortEv);
+  const bPartnerShort = evalPlanetStrict(chartB, kcB, chartB.cusps[6].ssl, partnerShortEv);
+  const aPartnerLifeGuard = !aPartnerShort.pass || aMar.pass;
+  const bPartnerLifeGuard = !bPartnerShort.pass || bMar.pass;
+  const step6 = !aLife.denied && !bLife.denied && aPartnerLifeGuard && bPartnerLifeGuard;
 
   // Step 7: 5-Year Synchronized Marriage MD-AD-PD Overlap
   const startStr = refDate.toISOString().slice(0, 10);
@@ -180,6 +255,7 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
     step1, step2, step3, step4, step5, step6, step7,
     passedCount,
     aMar, bMar, aDiv, bDiv, aProg, bProg, aLife, bLife,
+    aPartnerLifeGuard, bPartnerLifeGuard,
     progenyCuspA: cuspIdxA + 1,
     progenyCuspB: cuspIdxB + 1,
     overlaps: overlaps.slice(0, 8),

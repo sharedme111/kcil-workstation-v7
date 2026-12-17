@@ -228,18 +228,19 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
     ...(DISEASE_MODIFIER_BY_PLANET[p] || { tag: 'GENERAL', label: p, detail: '' }),
   }));
 
-  // Special Kalamsa Ch. 9 Clinical Signatures:
-  // (a) Blood Disease: 5th or 11th SSL links to BOTH 6 and 8
-  const h5All = new Set([...kc.analysis[c5SSL].inv, ...kc.analysis[c5SSL].com, ...kc.analysis[c5SSL].end]);
-  const h11All = new Set([...kc.analysis[c11SSL].inv, ...kc.analysis[c11SSL].com, ...kc.analysis[c11SSL].end]);
-  const bloodDiseaseFlag = (h5All.has(6) && h5All.has(8)) || (h11All.has(6) && h11All.has(8));
+  // Fix #9 — Tighter Kalamsa Ch. 9 Clinical Signatures (eliminates false-positive alerts on healthy Ascendants):
+  // (a) Blood Disease: 5th or 11th SSL links actively in Inv/Com to BOTH 6 and 8 (not passive end alone)
+  const h5Active = new Set([...kc.analysis[c5SSL].inv, ...kc.analysis[c5SSL].com]);
+  const h11Active = new Set([...kc.analysis[c11SSL].inv, ...kc.analysis[c11SSL].com]);
+  const bloodDiseaseFlag = (h5Active.has(6) && h5Active.has(8)) || (h11Active.has(6) && h11Active.has(8));
 
-  // (b) Cancer Signature: Asc-SSL links simultaneously to 6 + 8 + 12 WITH Ra or Ju in its chain/identities
+  // (b) Cancer Signature: Asc-SSL actively passes disease (ascSick.pass) AND links simultaneously to 6 + 8 + 12
+  //     WITH Ra or Ju active in [ascSSL, stl, sl, ssl] (excluding passive sign lord rl!)
   const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
   const ascHas6812 = ascAll.has(6) && ascAll.has(8) && ascAll.has(12);
-  const ascChain = [ascSSL, chart.planets[ascSSL].rl, chart.planets[ascSSL].stl, chart.planets[ascSSL].sl, chart.planets[ascSSL].ssl];
-  const hasRaOrJu = ascChain.includes('Ra') || ascChain.includes('Ju');
-  const cancerFlag = ascHas6812 && hasRaOrJu;
+  const ascActiveChain = [ascSSL, chart.planets[ascSSL].stl, chart.planets[ascSSL].sl, chart.planets[ascSSL].ssl];
+  const hasActiveRaOrJu = ascActiveChain.includes('Ra') || ascActiveChain.includes('Ju');
+  const cancerFlag = ascSick.pass && ascHas6812 && hasActiveRaOrJu;
 
   // (c) Surgery / Acute Trauma Signature: Mars in 1st/6th chain + 8 & 12 linkage
   const hasMars = involvedPlanets.includes('Ma');

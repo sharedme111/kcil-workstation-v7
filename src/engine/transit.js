@@ -146,33 +146,50 @@ export function evaluateTransitDay(natalChart, natalKc, birth, dateStr, timeStr,
   };
 }
 
-// D5 + G2 Strict Stage 5 Day Scanner & Stage 6 24-Hr Lagna Scanner
+// Fix #7 + D5 + G2: 4x/Day Intraday Stage 5 Scanner (00:00, 06:00, 12:00, 18:00) across Full PD Window (up to 365 days)
+// Eliminates Nyquist aliasing when Moon crosses Nakshatra boundaries or Sun crosses Sub boundaries intraday!
 export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) {
-  if (!win) return { hits: [], lagnaHits: [] };
-  const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS } = opts;
+  if (!win) return { hits: [], lagnaHits: [], scannedDays: 0, totalWindowDays: 0 };
+  const {
+    ayanMode = 'hourly',
+    dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
+    maxDays = 365,
+    checkpoints = ['00:00:00', '06:00:00', '12:00:00', '18:00:00'],
+  } = opts;
   const priSSL = natalChart.cusps[ev.primary - 1].ssl;
   const priStar = natalChart.planets[priSSL].stl;
   const excP = ev.inauspicious ? 'Sa' : 'Ju';
-  const span = Math.min(90, Math.max(1, Math.ceil((win.endMs - win.startMs) / 86400000)));
+  const totalWindowDays = Math.max(1, Math.ceil((win.endMs - win.startMs) / 86400000));
+  const span = Math.min(maxDays, totalWindowDays);
   const strictHits = [];
   const relaxedHits = [];
 
   for (let d = 0; d <= span; d++) {
-    const ms = win.startMs + d * 86400000;
-    const dateStr = new Date(ms).toISOString().slice(0, 10);
-    const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, ms, dashaYearDays);
-    const tr = castChart({ ...birth, dob: dateStr, tob: '12:00:00' }, { ayanMode, rotateHouse: 1 });
-    const excL11 = evalTransitPlanetL11(natalChart, natalKc, tr, excP, ev);
-    const adL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.AD, ev);
-    const pdL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.PD, ev);
-    const moLock = (natalKc.areRelated(tr.planets.Mo.stl, priSSL) || natalKc.areRelated(tr.planets.Mo.stl, priStar))
-      && evalPlanetStrict(natalChart, natalKc, tr.planets.Mo.stl, ev).pass;
-    const suLock = (natalKc.areRelated(tr.planets.Su.sl, priSSL) || natalKc.areRelated(tr.planets.Su.sl, priStar))
-      && evalPlanetStrict(natalChart, natalKc, tr.planets.Su.sl, ev).pass;
+    const dayBaseMs = win.startMs + d * 86400000;
+    const dateStr = new Date(dayBaseMs).toISOString().slice(0, 10);
+    let bestStrict = null;
+    let bestRelaxed = null;
 
-    if (moLock && suLock) {
+    for (const cpTime of checkpoints) {
+      const tr = castChart({ ...birth, dob: dateStr, tob: cpTime }, { ayanMode, rotateHouse: 1 });
+      const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, tr.utcMs, dashaYearDays);
+      const excL11 = evalTransitPlanetL11(natalChart, natalKc, tr, excP, ev);
+      if (!excL11.gate3 || !excL11.excitationPass) continue;
+
+      const moLock = (natalKc.areRelated(tr.planets.Mo.stl, priSSL) || natalKc.areRelated(tr.planets.Mo.stl, priStar))
+        && evalPlanetStrict(natalChart, natalKc, tr.planets.Mo.stl, ev).pass;
+      if (!moLock) continue;
+
+      const suLock = (natalKc.areRelated(tr.planets.Su.sl, priSSL) || natalKc.areRelated(tr.planets.Su.sl, priStar))
+        && evalPlanetStrict(natalChart, natalKc, tr.planets.Su.sl, ev).pass;
+      if (!suLock) continue;
+
+      const adL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.AD, ev);
+      const pdL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.PD, ev);
+
       const row = {
         date: dateStr,
+        hitTime: cpTime.slice(0, 5),
         sd: da.SD,
         prd: da.PrD,
         excP,
@@ -182,19 +199,27 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
         moStL: tr.planets.Mo.stl,
         suSL: tr.planets.Su.sl,
       };
-      if (excL11.gatePass && excL11.excitationPass && (adL11.gatePass || pdL11.gatePass)) {
-        strictHits.push({ ...row, tier: 'STRICT_4/4' });
-        if (strictHits.length >= 15) break;
-      } else if (excL11.gate3 && excL11.excitationPass && (adL11.gate3 || pdL11.gate3)) {
-        relaxedHits.push({ ...row, tier: 'CASCADE_3/4' });
+
+      if (excL11.gatePass && (adL11.gatePass || pdL11.gatePass)) {
+        bestStrict = { ...row, tier: 'STRICT_4/4' };
+        break; // Found exact 4/4 lock for this calendar day
+      } else if (!bestRelaxed && (adL11.gate3 || pdL11.gate3)) {
+        bestRelaxed = { ...row, tier: 'CASCADE_3/4' };
       }
+    }
+
+    if (bestStrict) {
+      strictHits.push(bestStrict);
+      if (strictHits.length >= 20) break;
+    } else if (bestRelaxed && relaxedHits.length < 20) {
+      relaxedHits.push(bestRelaxed);
     }
   }
 
-  const hits = strictHits.length > 0 ? strictHits : relaxedHits.slice(0, 15);
+  const hits = strictHits.length > 0 ? strictHits : relaxedHits.slice(0, 20);
   const sweepDate = hits[0]?.date || win.startStr;
   const lagnaHits = sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts);
-  return { hits, lagnaHits };
+  return { hits, lagnaHits, scannedDays: span, totalWindowDays };
 }
 
 export function sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts = {}) {

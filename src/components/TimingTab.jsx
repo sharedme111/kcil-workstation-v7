@@ -14,7 +14,7 @@ export default function TimingTab({
   timingSub, setTimingSub,
   selectedEventId, setSelectedEventId, selectedEvent, natalPromise,
   finderStart, setFinderStart, finderEnd, setFinderEnd,
-  finderWindows, activeWin, stage4Data, finderDayRows, finderLagnaRows, onRunStage5And6,
+  finderWindows, activeWin, stage4Data, finderDayRows, finderLagnaRows, finderScanMeta, onRunStage5And6,
   targetDate, setTargetDate, targetTime, setTargetTime,
   blindEventIds, setBlindEventIds,
   guideMode, onOpenLearn, darkMode,
@@ -126,12 +126,12 @@ export default function TimingTab({
               )}
 
               <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                <div className="font-bold">Stage 5 — Qualifying Transit Days (L11 AND-Cascade + Dasha Transits)</div>
+                <div className="font-bold">Stage 5 — Qualifying Transit Days (4×/Day Intraday L11 Cascade{finderScanMeta ? ` • ${finderScanMeta.scannedDays}/${finderScanMeta.totalWindowDays}d` : ""})</div>
                 {finderDayRows.length === 0 ? (
                   <div className={`p-2.5 rounded-xl border ${subCardCls}`}>Select a Stage 3 window and click Run Stages 5 &amp; 6.</div>
                 ) : finderDayRows.map((d) => (
                   <div key={d.date} className={`p-2 rounded-lg border font-mono text-[11px] flex justify-between ${subCardCls}`}>
-                    <span><b>{d.date}</b> | {d.tier || (d.exc4 ? '4/4' : '3/4')} ({d.excP}) | SD:{d.sd} PrD:{d.prd}</span>
+                    <span><b>{d.date}{d.hitTime ? ` ${d.hitTime}` : ''}</b> | {d.tier || (d.exc4 ? '4/4' : '3/4')} ({d.excP}) | SD:{d.sd} PrD:{d.prd}</span>
                     <span>Mo:{d.moStL} SuSL:{d.suSL}</span>
                   </div>
                 ))}

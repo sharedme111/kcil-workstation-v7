@@ -124,9 +124,9 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
         ? w.md
         : null;
 
-    const mE = evalPlanetStrict(chart, kc, w.md, ev, { isTripleNodeSelf: tripleSelf, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD });
-    const aE = evalPlanetStrict(chart, kc, w.ad, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD });
-    const pE = evalPlanetStrict(chart, kc, w.pd, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD });
+    const mE = evalPlanetStrict(chart, kc, w.md, ev, { isTripleNodeSelf: tripleSelf, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: true });
+    const aE = evalPlanetStrict(chart, kc, w.ad, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true });
+    const pE = evalPlanetStrict(chart, kc, w.pd, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD, strictDashaEssential: true });
 
     const seqPass = ev.freq === 'rare'
       ? (mE.pass && aE.pass && pE.pass)

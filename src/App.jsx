@@ -9,7 +9,7 @@ import {
   STORAGE_KEY_CHARTS, STORAGE_KEY_THEME, toSignDMS,
 } from './ephemeris/constants.js';
 import { castChart } from './ephemeris/cusps.js';
-import { initSwissEph, isSwissEphReady, shiftTimeStr } from './ephemeris/swissWasm.js';
+import { formatDateInTimezone, initSwissEph, isSwissEphReady, shiftTimeStr } from './ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from './data/appendixB.js';
 import { analyzeKhullarChart } from './engine/interlinks.js';
 import { evaluateNatalPromise } from './engine/promise.js';
@@ -45,6 +45,10 @@ export default function App() {
   }, []);
 
   const [birth, setBirth] = useState(BOOK_REFERENCE_CHARTS[0].data);
+  const [judgmentLoc, setJudgmentLoc] = useState(() => ({
+    place: CITY_PRESETS[1].name, lat: CITY_PRESETS[1].lat, lon: CITY_PRESETS[1].lon, tzName: CITY_PRESETS[1].tzName, tzOverride: '',
+  })); // Default: Ahmedabad, India (Astrologer Judgment Location)
+  const [practitionerMode, setPractitionerMode] = useState(false); // Ethical opt-in for sensitive death/cancer alerts
   const [ayanMode, setAyanMode] = useState('hourly');
   const [dashaYearDays, setDashaYearDays] = useState(DEFAULT_DASHA_YEAR_DAYS);
   const [rotateHouse, setRotateHouse] = useState(1);
@@ -83,7 +87,7 @@ export default function App() {
   const [chartStyle, setChartStyle] = useState('north');
   const [expandedNodes, setExpandedNodes] = useState({});
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = useMemo(() => formatDateInTimezone(new Date(), judgmentLoc.tzName, judgmentLoc.tzOverride).dob, [judgmentLoc]);
   const [targetDate, setTargetDate] = useState(todayStr);
   const [targetTime, setTargetTime] = useState('12:00:00');
   const [finderStart, setFinderStart] = useState('2025-01-01');
@@ -91,6 +95,7 @@ export default function App() {
   const [finderSelectedWinId, setFinderSelectedWinId] = useState(null);
   const [finderDayRows, setFinderDayRows] = useState([]);
   const [finderLagnaRows, setFinderLagnaRows] = useState([]);
+  const [finderScanMeta, setFinderScanMeta] = useState(null);
   const [blindEventIds, setBlindEventIds] = useState(['h7_marriage', 'h10_promotion', 'h9_foreign_travel', 'h7_divorce']);
 
   const [rpNow, setRpNow] = useState(() => new Date());
@@ -137,9 +142,10 @@ export default function App() {
   const handleRunStage5And6 = useCallback((win) => {
     if (!win) return;
     setFinderSelectedWinId(win.id);
-    const { hits, lagnaHits } = sweepStage5And6(chart, kc, birth, win, selectedEvent, { ayanMode, dashaYearDays });
+    const { hits, lagnaHits, scannedDays, totalWindowDays } = sweepStage5And6(chart, kc, birth, win, selectedEvent, { ayanMode, dashaYearDays });
     setFinderDayRows(hits);
     setFinderLagnaRows(lagnaHits);
+    setFinderScanMeta({ scannedDays, totalWindowDays });
     notify(`Stage 5–6 complete: ${hits.length} transit day(s), ${lagnaHits.length} Lagna slot(s).`);
   }, [chart, kc, birth, selectedEvent, ayanMode, dashaYearDays, notify]);
 
@@ -157,7 +163,7 @@ export default function App() {
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.0 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.3 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
@@ -175,7 +181,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.0
+                S.P. Khullar KCIL Workstation v7.3
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>
@@ -356,6 +362,7 @@ export default function App() {
             btrIntegrity={btrIntegrity}
             liveNow={liveNow}
             todayStr={todayStr}
+            practitionerMode={practitionerMode}
             smartQuery={smartQuery}
             setSmartQuery={setSmartQuery}
             onFindDates={(evId) => { setSelectedEventId(evId); setActiveWorkspace('timing'); setTimingSub('finder'); }}
@@ -387,6 +394,7 @@ export default function App() {
             stage4Data={stage4Data}
             finderDayRows={finderDayRows}
             finderLagnaRows={finderLagnaRows}
+            finderScanMeta={finderScanMeta}
             onRunStage5And6={handleRunStage5And6}
             targetDate={targetDate}
             setTargetDate={setTargetDate}
@@ -411,6 +419,8 @@ export default function App() {
             chartStyle={chartStyle}
             setChartStyle={setChartStyle}
             expandedNodes={expandedNodes}
+            practitionerMode={practitionerMode}
+            setPractitionerMode={setPractitionerMode}
             setExpandedNodes={setExpandedNodes}
             guideMode={guideMode}
             onOpenLearn={openLearn}
@@ -446,6 +456,8 @@ export default function App() {
             btrIntegrity={btrIntegrity}
             btrSub={btrSub}
             setBtrSub={setBtrSub}
+            judgmentLoc={judgmentLoc}
+            setJudgmentLoc={setJudgmentLoc}
             rpNow={rpNow}
             setRpNow={setRpNow}
             calibRows={calibRows}
@@ -479,6 +491,8 @@ export default function App() {
             setHoraryMode={setHoraryMode}
             horaryNum={horaryNum}
             setHoraryNum={setHoraryNum}
+            judgmentLoc={judgmentLoc}
+            setJudgmentLoc={setJudgmentLoc}
             rpNow={rpNow}
             guideMode={guideMode}
             onOpenLearn={openLearn}

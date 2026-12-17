@@ -94,7 +94,7 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
 
     // Synthetic chart triggering both Blood Disease (5th SSL Ve -> 6 & 8) and Cancer (Asc SSL Ra -> 6, 8, 12)
     const c = makeSyntheticChart({
-      Ra: { rl: 'Ju', stl: 'Sa', sl: 'Ma', ssl: 'Me', bhava: 6 },
+      Ra: { rl: 'Ju', stl: 'Sa', sl: 'Ma', ssl: 'Me', bhava: 1 },
       Ju: { rl: 'Ju', stl: 'Ju', sl: 'Ju', ssl: 'Ju', bhava: 8 },
       Sa: { rl: 'Sa', stl: 'Sa', sl: 'Sa', ssl: 'Sa', bhava: 6 },
       Ma: { rl: 'Ma', stl: 'Ma', sl: 'Ma', ssl: 'Ma', bhava: 8 },

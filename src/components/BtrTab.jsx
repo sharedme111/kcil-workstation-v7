@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { toSignDMS } from '../ephemeris/constants.js';
+import { MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { CITY_PRESETS, toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { explainBtrSummary } from '../data/guidance.js';
 import { computeLiveRulingPlanets, computeTattvaAtBirth, getMoon24hTransitions } from '../engine/btr.js';
@@ -9,15 +9,24 @@ import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 export default function BtrTab({
   birth, setBirth, ayanMode, btrIntegrity,
   btrSub, setBtrSub,
+  judgmentLoc, setJudgmentLoc,
   rpNow, setRpNow,
   calibRows, onRunCalibration,
   newEvLabel, setNewEvLabel, newEvDate, setNewEvDate, newEvId, setNewEvId,
   onApplyTime, guideMode, onOpenLearn, darkMode,
 }) {
-  const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
-  const liveRP = useMemo(() => computeLiveRulingPlanets(birth, rpNow, ayanMode), [birth, rpNow, ayanMode]);
+  const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const rpLoc = judgmentLoc || birth;
+  const liveRP = useMemo(() => computeLiveRulingPlanets(rpLoc, rpNow, ayanMode), [rpLoc, rpNow, ayanMode]);
   const moon24 = useMemo(() => getMoon24hTransitions(birth, ayanMode), [birth, ayanMode]);
   const tattva = useMemo(() => computeTattvaAtBirth(birth.tob, birth), [birth]);
+
+  const toggleHoldout = (evId) => {
+    setBirth((b) => ({
+      ...b,
+      events: (b.events || []).map((x) => (x.id === evId ? { ...x, isHoldout: !x.isHoldout } : x)),
+    }));
+  };
 
   return (
     <div className="space-y-4 text-xs">
@@ -51,14 +60,41 @@ export default function BtrTab({
           </div>
 
           <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-extrabold text-sm">Live 6-Level Ruling Planets ({liveRP.dStr} {liveRP.tStr})</h3>
               <button type="button" onClick={() => setRpNow(new Date())} className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1 font-bold ${btnSoftCls}`}>
                 <RefreshCw className="w-3 h-3" /> Now
               </button>
             </div>
+
+            {/* Fix #5: Separate Astrologer Judgment Location Selector (never mixes with client birth place!) */}
+            {setJudgmentLoc && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className={`inline-flex items-center gap-1 font-bold ${mutedCls}`}><MapPin className="w-3 h-3 text-indigo-500" /> Judgment City:</span>
+                <select
+                  value={rpLoc.place || ''}
+                  onChange={(e) => {
+                    if (e.target.value === '__BIRTH__') {
+                      setJudgmentLoc({ place: birth.place, lat: birth.lat, lon: birth.lon, tzName: birth.tzName, tzOverride: birth.tzOverride });
+                      return;
+                    }
+                    const preset = CITY_PRESETS.find((c) => c.name === e.target.value);
+                    if (preset) setJudgmentLoc({ place: preset.name, lat: preset.lat, lon: preset.lon, tzName: preset.tzName, tzOverride: '' });
+                  }}
+                  className={`px-2 py-1 rounded-lg border ${inputCls}`}
+                >
+                  <option value="__BIRTH__">Match Client Birth Place ({birth.place})</option>
+                  {CITY_PRESETS.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.tzName})</option>)}
+                </select>
+              </div>
+            )}
+
             <div className={`p-3 rounded-xl border font-mono space-y-1.5 ${subCardCls}`}>
-              <div><b>Day Lord:</b> {liveRP.dayLord}</div>
+              <div><b>Judgment Place:</b> {liveRP.place} ({liveRP.tzName})</div>
+              <div>
+                <b>Vedic Day Lord (Sunrise {liveRP.sunriseStr}):</b> {liveRP.dayLord}
+                {liveRP.beforeSunrise && <span className="ml-1 text-[10px] text-amber-500">(Pre-Sunrise Prev Day)</span>}
+              </div>
               <div><b>RP Asc:</b> {liveRP.asc.rl} – {liveRP.asc.stl} – {liveRP.asc.sl} – <b>{liveRP.asc.ssl}</b> – {liveRP.asc.sukl} – {liveRP.asc.pral}</div>
               <div><b>RP Moon:</b> {liveRP.moon.rl} – {liveRP.moon.stl} – {liveRP.moon.sl} – <b>{liveRP.moon.ssl}</b> – {liveRP.moon.sukl} – {liveRP.moon.pral}</div>
               <div><b>RP Sun:</b> {liveRP.sun.rl} – {liveRP.sun.stl} – {liveRP.sun.sl} – <b>{liveRP.sun.ssl}</b> – {liveRP.sun.sukl} – {liveRP.sun.pral}</div>
@@ -76,7 +112,10 @@ export default function BtrTab({
       {btrSub === 'calib' && (
         <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-extrabold text-sm">5-Clock Multi-Event Calibration Sweep (±2 min, 15s step)</h3>
+            <div>
+              <h3 className="font-extrabold text-sm">5-Clock Multi-Event Calibration Sweep (±2 min, 15s step)</h3>
+              <p className={`text-[11px] ${mutedCls}`}>Scientific Tip: Mark 1 known past event as <b>Holdout (Blind)</b> to verify your rectified birth second out-of-sample.</p>
+            </div>
             <button type="button" onClick={onRunCalibration} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold">
               Run 5-Clock Sweep
             </button>
@@ -92,7 +131,7 @@ export default function BtrTab({
               type="button"
               onClick={() => {
                 if (!newEvLabel.trim()) return;
-                setBirth((b) => ({ ...b, events: [...(b.events || []), { id: String(Date.now()), label: newEvLabel, date: newEvDate, eventId: newEvId }] }));
+                setBirth((b) => ({ ...b, events: [...(b.events || []), { id: String(Date.now()), label: newEvLabel, date: newEvDate, eventId: newEvId, isHoldout: false }] }));
                 setNewEvLabel('');
               }}
               className={`px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}
@@ -103,8 +142,16 @@ export default function BtrTab({
 
           <div className="flex flex-wrap gap-1.5">
             {(birth.events || []).map((ev) => (
-              <span key={ev.id} className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${subCardCls}`}>
+              <span key={ev.id} className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${ev.isHoldout ? 'border-amber-500/60 bg-amber-500/10' : subCardCls}`}>
                 <b>{ev.label}</b> ({ev.date})
+                <button
+                  type="button"
+                  onClick={() => toggleHoldout(ev.id)}
+                  title="Toggle between Training event and Blind Holdout validation event"
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${ev.isHoldout ? 'bg-amber-600 text-white border-amber-600' : btnSoftCls}`}
+                >
+                  {ev.isHoldout ? 'Holdout' : 'Train'}
+                </button>
                 <button type="button" onClick={() => setBirth((b) => ({ ...b, events: (b.events || []).filter((x) => x.id !== ev.id) }))}><Trash2 className="w-3 h-3 text-rose-500" /></button>
               </span>
             ))}
@@ -115,7 +162,7 @@ export default function BtrTab({
               <table className="w-full text-left font-mono text-[11px] border-collapse">
                 <thead>
                   <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                    <th className="py-1.5">Time</th><th>Delta</th><th>Asc SSL</th><th>Arc%</th><th>L13 BTR</th><th>Events Passed (5-Clock)</th><th>Action</th>
+                    <th className="py-1.5">Time</th><th>Delta</th><th>Asc SSL</th><th>Arc%</th><th>L13 BTR</th><th>Train</th><th>Holdout (Blind)</th><th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -126,7 +173,8 @@ export default function BtrTab({
                       <td className="text-indigo-500 font-bold">{r.ascSSL}</td>
                       <td>{r.arc}%</td>
                       <td>{r.btrScore}/5</td>
-                      <td>{r.evRes.filter(Boolean).length}/{r.evRes.length}</td>
+                      <td>{r.trainPassed ?? r.evRes.filter(Boolean).length}/{r.trainTotal ?? r.evRes.length}</td>
+                      <td>{r.holdoutTotal > 0 ? `${r.holdoutPassed}/${r.holdoutTotal}` : '—'}</td>
                       <td>
                         <button type="button" onClick={() => onApplyTime(r.tob)} className="text-indigo-500 font-bold hover:underline">Apply</button>
                       </td>

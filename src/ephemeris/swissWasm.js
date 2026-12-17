@@ -109,6 +109,50 @@ export function resolveTzOffsetHours(dob, tob, tzName, tzOverride) {
   }
 }
 
+
+// Fix #5: Format any Date object cleanly into local YYYY-MM-DD and HH:MM:SS for a target timezone
+// (NEVER mix toISOString() UTC date with toTimeString() browser clock!)
+export function formatDateInTimezone(dateObj = new Date(), tzName = 'Asia/Kolkata', tzOverride = '') {
+  const dt = dateObj instanceof Date ? dateObj : new Date(dateObj);
+  if (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined && !Number.isNaN(Number(tzOverride))) {
+    const offHrs = Number(tzOverride);
+    const shifted = new Date(dt.getTime() + offHrs * 3600000);
+    return {
+      dob: shifted.toISOString().slice(0, 10),
+      tob: shifted.toISOString().slice(11, 19),
+      offsetHours: offHrs,
+      weekday: shifted.getUTCDay(),
+    };
+  }
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tzName || 'Asia/Kolkata',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: false,
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(dt).map((p) => [p.type, p.value]));
+    const hh = parts.hour === '24' ? '00' : parts.hour;
+    const dob = `${parts.year}-${parts.month}-${parts.day}`;
+    const tob = `${hh}:${parts.minute}:${parts.second}`;
+    const asLocalUtcMs = Date.UTC(
+      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+      Number(hh), Number(parts.minute), Number(parts.second)
+    );
+    const offsetHours = Number(((asLocalUtcMs - dt.getTime()) / 3600000).toFixed(4));
+    const weekday = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))).getUTCDay();
+    return { dob, tob, offsetHours, weekday };
+  } catch {
+    const shifted = new Date(dt.getTime() + 5.5 * 3600000);
+    return {
+      dob: shifted.toISOString().slice(0, 10),
+      tob: shifted.toISOString().slice(11, 19),
+      offsetHours: 5.5,
+      weekday: shifted.getUTCDay(),
+    };
+  }
+}
+
 export function parseDateTimeUTC(dob, tob, tzName, tzOverride) {
   const [y, m, d] = dob.split('-').map(Number);
   const [hh, mm, ss] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
@@ -440,23 +484,31 @@ export function computeEphemerisSync(jdUT, geoLat, lon, useSwiss = true) {
       };
       const planetsTrop = {};
       const speeds = {};
+      let usedMoshier = false;
       for (const [k, id] of Object.entries(map)) {
         const res = swe.calc_ut(jdUT, id, flags);
         planetsTrop[k] = norm360(res[0]);
         speeds[k] = typeof res[3] === 'number' ? res[3] : 0;
+        // Fix #6: Detect if SwissEph silently fell back to Moshier (SEFLG_MOSEPH = 4) when .se1 files are absent
+        const rFlag = typeof res?.rflag === 'number' ? res.rflag : (typeof res?.flag === 'number' ? res.flag : null);
+        if (rFlag !== null && swe.SEFLG_MOSEPH && (rFlag & swe.SEFLG_MOSEPH)) {
+          usedMoshier = true;
+        }
       }
       planetsTrop.Ke = norm360(planetsTrop.Ra + 180);
       speeds.Ke = speeds.Ra;
 
-      const effLat = abovePolar ? Math.sign(geoLat) * 65.5 : geoLat;
-      const hRes = swe.houses(jdUT, effLat, lon, 'P');
+      // Fix #6: Kalamsa Ch. 3 — Above Polar Circle (66°33'39") use true Polich-Page Topocentric ('T') with exact geoLat!
+      const hsys = abovePolar ? 'T' : 'P';
+      const hRes = swe.houses(jdUT, geoLat, lon, hsys);
       const cuspsTrop = Array.from({ length: 12 }, (_, i) => norm360(hRes.cusps[i + 1]));
       return {
-        engine: 'SwissEph WASM (DE431 / SWIEPH)',
+        engine: usedMoshier ? 'SwissEph WASM (Moshier)' : 'SwissEph WASM (SWIEPH)',
         usingSwiss: true,
+        usedMoshier,
         abovePolar,
         eps,
-        houseSystem: abovePolar ? 'Pseudo-Pole Placidus (Polar Fallback)' : 'Placidus',
+        houseSystem: abovePolar ? 'Topocentric (Polar — SwissEph T)' : 'Placidus',
         planetsTrop,
         speeds,
         cuspsTrop,

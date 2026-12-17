@@ -43,9 +43,12 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
         const endPos = end.filter((h) => relPos.has(h));
         const endNeg = end.filter((h) => negSet.has(h));
 
-        const direct = invSet.has(primary) && comPos.length > 0;
+        // Fix #4: Distinguish true Direct linkage (Inv->Primary & Com->Supporting) from Self-Only linkage (Primary->Primary)
+        const directSupport = invSet.has(primary) && supporting.some((h) => comSet.has(h));
+        const selfPrimaryLink = invSet.has(primary) && comSet.has(primary) && !directSupport;
         const indirect = supporting.some((h) => invSet.has(h)) && comSet.has(primary);
-        const necessary = direct || indirect;
+        const direct = directSupport;
+        const necessary = directSupport || indirect || selfPrimaryLink;
 
         // D9 (P1): Same-Planet Repetition requires ALL relevant houses
         const allH = new Set([...inv, ...com, ...end]);
@@ -56,24 +59,36 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
         const endPureNeg = endNeg.length > 0 && endPos.length === 0;
         const essential = endPos.length > 0 && !endPureNeg;
 
-        // D3 (P0): Strict Linkage-Based Denial (Kalamsa Ch. 10 / L8 — no physical occupancy denial)
-        const linkageDenied = (invPos.length === 0 && comPos.length === 0 && comNeg.length > 0)
-          || (comPos.length === 0 && comNeg.length > 0)
-          || endPureNeg;
+        // Fix #1 & D3 (P0): Strict Commitment Linkage-Based Denial (Kalamsa Ch. 10 / L8)
+        // True lifelong denial occurs when Commitment (Sub Lord) links ONLY to adverse houses with zero positive commitment.
+        // Positive Inv + Positive Com with an adverse SSL (endPureNeg) means troubled end-result / D2 fail — NOT lifelong denial!
+        const commitmentDenied = comPos.length === 0 && comNeg.length > 0;
+        const adverseEndOnly = necessary && endPureNeg && !commitmentDenied;
 
         let status = 'FAIL';
-        if (linkageDenied) status = 'DENIED';
-        else if (repFail) status = 'FAIL';
-        else if (necessary && essential && comNeg.length === 0) status = direct ? 'DIRECT' : 'INDIRECT';
-        else if (necessary && essential) status = 'OBSTRUCTED';
+        if (commitmentDenied) {
+          status = 'DENIED';
+        } else if (repFail) {
+          status = 'FAIL';
+        } else if (adverseEndOnly) {
+          // For natal promise evaluation: event occurs with troubled end (OBSTRUCTED);
+          // For strict Dasha period lords (L14 Note 2): fails D2 Essential SSL (FAIL).
+          status = opts.strictDashaEssential ? 'FAIL' : 'OBSTRUCTED';
+        } else if (necessary && essential && comNeg.length === 0) {
+          status = directSupport ? 'DIRECT' : 'INDIRECT';
+        } else if (necessary && essential) {
+          status = 'OBSTRUCTED';
+        }
 
         branches.push({
           tag: `${stB}/${suB}/${ssB}`,
           status,
-          direct,
-          indirect,
+          direct: directSupport,
+          selfPrimaryLink,
+          indirect: indirect || selfPrimaryLink,
           necessary,
           essential,
+          adverseEndOnly,
           repFail,
           invPos,
           comPos,
@@ -95,15 +110,19 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
 
   const notes = [];
   if (contradictory) notes.push(`G1 Split: branches diverge (${best.status} vs DENIED)`);
+  if (best.selfPrimaryLink && !best.direct) notes.push(`Self-primary link (${primary}→${primary}; lacks supporting cusps)`);
   if (best.repFail) notes.push(`D9 Repetition: lacks all [${Array.from(relPos).join(',')}]`);
-  if (best.necessary && !best.essential) notes.push(`D2 Essential Fail: SSL ${pd.ssl} hits zero relevant cusps`);
-  if (status === 'DENIED') notes.push(`D3 Linkage Denial: adverse [${best.comNeg.concat(best.endNeg).join(',')}]`);
+  if (best.adverseEndOnly) notes.push(`Adverse End-Result SSL (${pd.ssl} → [${best.endNeg.join(',')}]): occurs with troubled end / D2 fail`);
+  else if (best.necessary && !best.essential) notes.push(`D2 Essential Fail: SSL ${pd.ssl} hits zero relevant cusps`);
+  if (status === 'DENIED') notes.push(`D3 Linkage Denial: Sub commits to adverse [${best.comNeg.join(',')}] without positive support`);
 
   return {
     identity: idp,
     status,
     pass: status === 'DIRECT' || status === 'INDIRECT' || status === 'OBSTRUCTED',
     denied: status === 'DENIED',
+    essential: best.essential,
+    adverseEndOnly: best.adverseEndOnly,
     branches,
     notes,
     invPos: best.invPos,
@@ -132,10 +151,11 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
     || (profiles.length > 1 && profiles.some((p) => p.pass) && profiles.some((p) => p.denied));
   const allPass = profiles.every((p) => p.pass);
   const allDenied = profiles.every((p) => p.denied);
-  const selfDenied = opts.isPrimaryCuspSSL && profiles[0]?.denied;
 
+  // Fix #3 (Lesson 9): When Ra/Ke is Primary Cusp SSL, evaluate all 3 identities equally!
+  // Do NOT let selfDenied override CONTRADICTORY_NODE when another node identity promises the event.
   let status = 'FAIL';
-  if (selfDenied || allDenied) status = 'DENIED';
+  if (allDenied) status = 'DENIED';
   else if (opts.markeshAll3) status = allPass ? (anyObstructed ? 'OBSTRUCTED' : 'DIRECT') : 'FAIL';
   else if (anyContra) status = 'CONTRADICTORY_NODE';
   else if (anyDirect) status = 'DIRECT';
@@ -152,14 +172,14 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
   };
 }
 
-// Stage 1: Natal Promise Gate + D7 Bracketed Cusp Enforcement (Appendix B Note)
+// Stage 1: Natal Promise Gate + Fix #2 (Kalamsa Ch. 10 Dual-Cusp Denial) + D7 Bracketed Cusp Enforcement
 export function evaluateNatalPromise(chart, kc, ev) {
   const ascSSL = chart.cusps[0].ssl;
   const priSSL = chart.cusps[ev.primary - 1].ssl;
   const ascEval = evalPlanetStrict(chart, kc, ascSSL, ev);
   const priEval = evalPlanetStrict(chart, kc, priSSL, ev, { isPrimaryCuspSSL: true });
 
-  // D7 Fix: Evaluate bracketed cusps (which Appendix B states play a significant role alongside the Primary cusp)
+  // D7 Fix: Evaluate bracketed cusps alongside Primary cusp
   const bracketedCusps = (ev.bracketed || []).filter((h) => h >= 1 && h <= 12 && h !== ev.primary);
   const bracketedEval = bracketedCusps.map((h) => {
     const ssl = chart.cusps[h - 1].ssl;
@@ -169,10 +189,18 @@ export function evaluateNatalPromise(chart, kc, ev) {
   const anyBracketedDenied = bracketedEval.some((b) => b.denied);
   const allBracketedPass = bracketedEval.length === 0 || bracketedEval.every((b) => b.pass);
 
+  // Fix #2 (Kalamsa Ch. 10): Total natal denial requires BOTH Asc-SSL and Primary-SSL to negate
+  // (or Primary denies while Asc offers no positive pass). If one passes while the other denies -> OBSTRUCTED!
   let overall = 'FAIL';
-  if (priEval.denied || ascEval.denied) overall = 'DENIED';
-  else if (priEval.status === 'CONTRADICTORY_NODE') overall = 'CONTRADICTORY_NODE';
-  else if (priEval.pass && ascEval.pass) {
+  if (priEval.denied && ascEval.denied) {
+    overall = 'DENIED';
+  } else if (priEval.denied && !ascEval.pass) {
+    overall = 'DENIED';
+  } else if (priEval.status === 'CONTRADICTORY_NODE' || ascEval.status === 'CONTRADICTORY_NODE') {
+    overall = 'CONTRADICTORY_NODE';
+  } else if ((priEval.denied && ascEval.pass) || (ascEval.denied && priEval.pass)) {
+    overall = 'OBSTRUCTED';
+  } else if (priEval.pass && ascEval.pass) {
     overall = anyBracketedDenied ? 'OBSTRUCTED' : priEval.status;
   } else if (priEval.pass) {
     overall = 'OBSTRUCTED';
@@ -227,3 +255,48 @@ export function evaluateAll66Matrix(chart, kc) {
 }
 
 export const evaluateAllAppendixBMatrix = evaluateAll66Matrix;
+
+// Safeguard #3: Reverse Dasha Consultation Synthesis ("What Is Active Right Now?")
+// Scans current MD-AD-PD across all 115 Appendix B queries to rank Top Active Opportunities & Cautions.
+export function computeActiveRightNowThemes(chart, kc, activeDasha, opts = {}) {
+  const { includeSensitive = false, limit = 6 } = opts;
+  const opportunities = [];
+  const cautions = [];
+
+  for (const ev of APPENDIX_B_EVENTS) {
+    if (!includeSensitive && (ev.isDeath || ev.id === 'h1_assault' || ev.id === 'h1_suicide')) continue;
+    const pr = evaluateNatalPromise(chart, kc, ev);
+    if (pr.overall === 'DENIED' || pr.overall === 'FAIL') continue;
+
+    const mdE = evalPlanetStrict(chart, kc, activeDasha.MD, ev, { strictDashaEssential: true });
+    const adE = evalPlanetStrict(chart, kc, activeDasha.AD, ev, { strictDashaEssential: true });
+    const pdE = evalPlanetStrict(chart, kc, activeDasha.PD, ev, { strictDashaEssential: true });
+
+    if (adE.pass && pdE.pass && !mdE.denied) {
+      const weight = (pr.overall === 'DIRECT' ? 4 : pr.overall === 'INDIRECT' ? 3 : 2)
+        + (mdE.pass ? 3 : 0)
+        + (adE.status === 'DIRECT' ? 2 : 1)
+        + (pdE.status === 'DIRECT' ? 2 : 1);
+      const item = {
+        ev,
+        promiseStatus: pr.overall,
+        mdStatus: mdE.status,
+        adStatus: adE.status,
+        pdStatus: pdE.status,
+        score: weight,
+      };
+      if (ev.inauspicious) cautions.push(item);
+      else opportunities.push(item);
+    }
+  }
+
+  opportunities.sort((a, b) => b.score - a.score);
+  cautions.sort((a, b) => b.score - a.score);
+
+  return {
+    opportunities: opportunities.slice(0, limit),
+    cautions: cautions.slice(0, limit),
+    totalOpportunities: opportunities.length,
+    totalCautions: cautions.length,
+  };
+}

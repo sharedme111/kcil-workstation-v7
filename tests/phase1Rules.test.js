@@ -63,10 +63,13 @@ describe('Phase 1 + Mismatch-Patch Strict Book Rules', () => {
     expect(housesOf(kc, 'Ve', 'sub').has(2)).toBe(true);
   });
 
-  it('D2 & D3: Essential SSL condition and Linkage-Based Denial', () => {
+  it('D2 & D3 (Fix #1): Separates Adverse End-Result SSL (OBSTRUCTED / D2 Fail) from Commitment Denial (DENIED)', () => {
     const marEv = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_marriage');
+    // Case A (D2): Star Mo -> 7, Sub Ju -> 11 (positive Inv & Com!), SSL Ve -> 4 (adverse end)
+    // Natal: OBSTRUCTED (occurs with troubled end, NOT lifelong DENIED); Strict Dasha: FAIL (D2 essential fails)
     const c = makeSyntheticChart({
       Su: { rl: 'Su', stl: 'Mo', sl: 'Ju', ssl: 'Ve', bhava: 1 },
+      Ma: { rl: 'Ma', stl: 'Ve', sl: 'Ve', ssl: 'Ve', bhava: 4 }, // Pure adverse Commitment -> D3 DENIED
       Mo: { rl: 'Mo', stl: 'Mo', sl: 'Mo', ssl: 'Mo', bhava: 7 },
       Ju: { rl: 'Ju', stl: 'Ju', sl: 'Ju', ssl: 'Ju', bhava: 11 },
       Ve: { rl: 'Ve', stl: 'Ve', sl: 'Ve', ssl: 'Ve', bhava: 4 },
@@ -76,9 +79,16 @@ describe('Phase 1 + Mismatch-Patch Strict Book Rules', () => {
       11: { rl: 'Ju', stl: 'Ju', sl: 'Ju', ssl: 'Ju' },
     });
     const kc = analyzeKhullarChart(c);
-    const res = evalIdentityStrict(c, kc, 'Su', marEv);
-    expect(res.status).toBe('DENIED');
-    expect(res.notes.some((n) => n.includes('D3 Linkage Denial'))).toBe(true);
+    const natalRes = evalIdentityStrict(c, kc, 'Su', marEv);
+    expect(natalRes.status).toBe('OBSTRUCTED');
+    expect(natalRes.essential).toBe(false);
+    const dashaRes = evalIdentityStrict(c, kc, 'Su', marEv, { strictDashaEssential: true });
+    expect(dashaRes.status).toBe('FAIL');
+
+    // Case B (D3): Commitment itself hits ONLY adverse cusp 4 with zero 5/7/11 -> DENIED
+    const deniedRes = evalIdentityStrict(c, kc, 'Ma', marEv);
+    expect(deniedRes.status).toBe('DENIED');
+    expect(deniedRes.notes.some((n) => n.includes('D3 Linkage Denial'))).toBe(true);
   });
 
   it('D4: Full L13 Relationship Depth includes SSL cross-links', () => {

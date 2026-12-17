@@ -15,6 +15,7 @@ export default function NatalDomainsTab({
   natalSub, setNatalSub,
   chartStyle, setChartStyle,
   expandedNodes, setExpandedNodes,
+  practitionerMode = false, setPractitionerMode,
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
@@ -256,9 +257,39 @@ export default function NatalDomainsTab({
 
       {natalSub === 'domains' && (
         <div className="space-y-4">
+          {/* Safeguard #1: Ethical Practitioner / Research Mode Toggle for Sensitive Medical & Longevity Tables */}
+          <div className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${practitionerMode ? 'border-amber-500/60 bg-amber-500/10' : cardCls}`}>
+            <div className="space-y-0.5 max-w-2xl">
+              <div className="font-extrabold text-xs">
+                Practitioner / Research Mode: {practitionerMode ? 'UNLOCKED' : 'PROTECTED (Default)'}
+              </div>
+              <p className={`text-[11px] ${mutedCls}`}>
+                Longevity tiers, infant mortality, death tables, and clinical disease alerts (Cancer / Blood) are hidden by default because a 15-second birth-time error can flip the 1st/8th SSLs—and astrological study is never a substitute for licensed medical care.
+              </p>
+            </div>
+            {setPractitionerMode && (
+              <button
+                type="button"
+                onClick={() => setPractitionerMode((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border font-bold text-xs ${practitionerMode ? 'bg-amber-600 text-white border-amber-600' : btnSoftCls}`}
+              >
+                {practitionerMode ? 'Lock Sensitive Tables' : 'Unlock for Research / Study'}
+              </button>
+            )}
+          </div>
+
           {/* Phase 2 Row 1: 3-Tier Longevity + Infant Mortality + Death Mode/Place & D15 Raid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {longevityData && (
+            {longevityData && !practitionerMode && (
+              <div className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
+                <h3 className="font-extrabold text-sm">3-Tier Longevity, Infant Mortality &amp; Death Tables (Locked)</h3>
+                <p className={`text-[11px] leading-relaxed ${mutedCls}`}>
+                  Modality: <b>{longevityData.modality}</b> • Badhaka: <b>H{longevityData.badhaka}</b> • Life Houses: <b>[{longevityData.lifeHouses.join(',')}]</b>.
+                  Unlock <b>Practitioner / Research Mode</b> above after verifying all 5 BTR gates to inspect lifespan tiers, infant mortality, and cause/place of death reference tables.
+                </p>
+              </div>
+            )}
+            {longevityData && practitionerMode && (
               <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
                 <div className="flex items-center justify-between">
                   <h3 className="font-extrabold text-sm">3-Tier Longevity, Infant Mortality &amp; Death Tables (Kalamsa Ch. 3 &amp; 6)</h3>
@@ -291,8 +322,14 @@ export default function NatalDomainsTab({
                     <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.chronicFlag ? 'border-amber-500 text-amber-600' : subCardCls}`}>Saturn Chronic: {diseaseData.chronicFlag ? 'YES' : 'No'}</span>
                     <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.surgeryFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Mars Surgery: {diseaseData.surgeryFlag ? 'YES' : 'No'}</span>
                     <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.undiagnosedFlag ? 'border-fuchsia-500 text-fuchsia-600' : subCardCls}`}>Ra/Ke Undiagnosed: {diseaseData.undiagnosedFlag ? 'YES' : 'No'}</span>
-                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.bloodDiseaseFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Blood (5/11→6,8): {diseaseData.bloodDiseaseFlag ? 'ALERT' : 'Clear'}</span>
-                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.cancerFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Cancer (Asc→6+8+12+Ra/Ju): {diseaseData.cancerFlag ? 'ALERT' : 'Clear'}</span>
+                    {practitionerMode ? (
+                      <>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.bloodDiseaseFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Blood (5/11 Inv/Com→6,8): {diseaseData.bloodDiseaseFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.cancerFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Cancer Sig (AscSick+6,8,12+Ra/Ju): {diseaseData.cancerFlag ? 'FLAG' : 'Clear'}</span>
+                      </>
+                    ) : (
+                      <span className={`px-2 py-1 rounded-lg border ${subCardCls}`}>Severe Clinical Flags: Locked (Research Mode)</span>
+                    )}
                   </div>
                   <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
                     <div className="font-bold">Active Planetary Modifiers (Asc SSL {diseaseData.ascSSL} &amp; 6th SSL {diseaseData.c6SSL} Chains):</div>

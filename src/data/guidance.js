@@ -657,6 +657,33 @@ export const KCIL_CONCEPTS = [
     howAppUses: 'Found in Match, Twins & Horary → Side-by-Side Twins.',
     example: 'Shows exactly how many of the 12 cusps diverge at the SSL level between Twin 1 and Twin 2.',
   },
+  {
+    term: 'Judgment Location & Sunrise Day Lord',
+    category: 'btr',
+    tag: 'YTH Ch. 3 & Kalamsa Ch. 12',
+    simple: 'Live Ruling Planets and 1–2193 Horary charts are ALWAYS cast for the astrologer’s current city and exact moment—never the client’s birth place—and the Vedic Day Lord changes at local sunrise, not midnight.',
+    analogy: 'If you are checking local weather for a live meeting in Ahmedabad, you look out the window in Ahmedabad—not at the city where your guest was born 30 years ago.',
+    howAppUses: 'Configurable via the Judgment City picker in BTR and Horary; computes local timezone and sunrise-to-sunrise Day Lord automatically.',
+    example: 'At 02:00 AM IST on Friday (before ~07:15 AM sunrise), the Vedic Day Lord is still Thursday’s lord (Jupiter).',
+  },
+  {
+    term: 'What Is Active Right Now? (Reverse Scan)',
+    category: 'timing',
+    tag: 'Consultation View',
+    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 115 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
+    analogy: 'Like opening a daily dashboard that highlights what is actually on your schedule this month instead of searching every page of a diary one by one.',
+    howAppUses: 'Displayed right at the top of Smart Overview; click any Opportunity or Caution to jump directly into its 6-Stage Exact Date Finder.',
+    example: 'Shows up to 6 active Opportunities and 6 active Cautions with their Promise, AD, and PD verdicts.',
+  },
+  {
+    term: 'Practitioner / Research Mode & Blind Holdout',
+    category: 'domains',
+    tag: 'Scientific Ethics',
+    simple: 'Sensitive death, lifespan, infant-mortality, and severe medical alerts stay locked behind an opt-in toggle, while BTR calibration lets you mark 1 past event as a Blind Holdout to guard against overfitting.',
+    analogy: 'A lab safety shield: never flash scary alerts on an uncalibrated birth time, and always test your tuned birth second on one unseen event.',
+    howAppUses: 'Toggle Practitioner Mode inside Natal & Domains → Domains; toggle Train/Holdout on any event inside BTR → 5-Clock Calibration.',
+    example: 'Calibrate on Events 1 & 2 (Train), then check whether Event 3 (Holdout) passes blindly at the exact same birth second.',
+  },
 ];
 
 // Backwards-compatible flat glossary alias
