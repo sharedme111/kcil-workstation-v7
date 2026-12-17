@@ -3,11 +3,11 @@ import { PLANET_NAMES } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import { parseDateTimeUTC } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { GUIDE_BANNERS, translatePromise } from '../data/guidance.js';
+import { translatePromise } from '../data/guidance.js';
 import { computeDashaAt } from '../engine/dasha.js';
 import { evalPlanetStrict } from '../engine/promise.js';
 import { evalTransitPlanetL11 } from '../engine/transit.js';
-import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function TimingTab({
   chart, kc, birth, ayanMode, dashaYearDays,
@@ -17,13 +17,13 @@ export default function TimingTab({
   finderWindows, activeWin, stage4Data, finderDayRows, finderLagnaRows, onRunStage5And6,
   targetDate, setTargetDate, targetTime, setTargetTime,
   blindEventIds, setBlindEventIds,
-  guideMode, darkMode,
+  guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
 
   return (
     <div className="space-y-4">
-      {guideMode && <GuideBanner darkMode={darkMode} title="Exact Timing">{GUIDE_BANNERS.timing}</GuideBanner>}
+      {guideMode && <GuideBanner darkMode={darkMode} cardKey={`timing:${timingSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className="flex flex-wrap gap-1.5 text-xs font-bold">
         {[['finder', '6-Stage Exact Date & Time Finder'], ['dasha', '5-Level Dasha Explorer'], ['blind', 'Blind Chart Elimination']].map(([id, lbl]) => (
@@ -114,7 +114,7 @@ export default function TimingTab({
               <h3 className="font-extrabold text-sm">Stage 4, 5 &amp; 6 — Progressed Lock (G3), L11 Transit (D5/G2) &amp; 24h Lagna</h3>
               {stage4Data && (
                 <div className={`p-3 rounded-xl border space-y-1.5 ${subCardCls}`}>
-                  <div className="font-bold">Stage 4 Full Progressed Chart ({stage4Data.midDate}) — {stage4Data.locked ? 'LOCKED' : 'PARTIAL'}</div>
+                  <div className="font-bold">Stage 4 Full Progressed Chart ({stage4Data.midDate}) — {stage4Data.locked ? 'LOCKED (All Progressed Checks Agree)' : 'PARTIAL (Some Progressed Checks Missing)'}</div>
                   <div className="flex flex-wrap gap-2">
                     <span>Prog Asc: <StatusBadge status={stage4Data.ascNatalPass ? 'PASS' : 'FAIL'} dark={darkMode} /></span>
                     <span>Prog MD: <StatusBadge status={stage4Data.mdProg.status} dark={darkMode} /></span>

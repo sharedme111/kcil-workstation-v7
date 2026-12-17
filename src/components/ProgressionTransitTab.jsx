@@ -1,18 +1,18 @@
 import React, { useMemo } from 'react';
 import { PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { GUIDE_BANNERS } from '../data/guidance.js';
+
 import { evalPlanetStrict } from '../engine/promise.js';
 import { evaluateMarkeshCriteria } from '../engine/dasha.js';
 import { buildMacroEraMap, castProgressedChart } from '../engine/progression.js';
 import { evaluateTransitDay } from '../engine/transit.js';
-import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function ProgressionTransitTab({
   chart, kc, birth, ayanMode, dashaYearDays,
   selectedEvent, progSub, setProgSub,
   targetDate, setTargetDate, targetTime, setTargetTime,
-  guideMode, darkMode,
+  guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
 
@@ -40,7 +40,7 @@ export default function ProgressionTransitTab({
 
   return (
     <div className="space-y-4 text-xs">
-      {guideMode && <GuideBanner darkMode={darkMode} title="Progression & Transit">{GUIDE_BANNERS.progressed}</GuideBanner>}
+      {guideMode && <GuideBanner darkMode={darkMode} cardKey={`progressed:${progSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
         <div className="flex gap-1.5 font-bold">
@@ -131,7 +131,7 @@ export default function ProgressionTransitTab({
             <table className="w-full text-left font-mono text-[11px] border-collapse">
               <thead>
                 <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                  <th className="py-1.5">Planet</th><th>Transit Pos</th><th>RL Gate</th><th>StL</th><th>SL</th><th>SSL</th><th>L11 Cascade</th>
+                  <th className="py-1.5">Planet</th><th>Transit Pos</th><th><InfoTip label="RL Gate" tip="Sign Lord Gatekeeper — MUST pass first (Lesson 11)" /></th><th><InfoTip label="StL" tip="Transit Star Lord must qualify" /></th><th><InfoTip label="SL" tip="Transit Sub Lord must qualify" /></th><th><InfoTip label="SSL" tip="Transit Sub-Sub Lord must qualify" /></th><th><InfoTip label="L11 Cascade" tip="Strict AND-cascade: PASS only when Sign AND Star AND Sub AND SSL all qualify" /></th>
                 </tr>
               </thead>
               <tbody>

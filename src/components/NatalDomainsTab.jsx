@@ -1,21 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_META } from '../data/appendixB.js';
-import { GUIDE_BANNERS } from '../data/guidance.js';
+
 import { buildRelativeStrengthMatrix, evaluateAllAppendixBMatrix, evaluateDomainGroups } from '../engine/promise.js';
 import {
   buildGoldenRule6Matrix, evaluateDiseaseDiagnostics, evaluateLongevityAndDeath,
   evaluateRaidRuleD15, evaluateServiceMatters,
 } from '../engine/domains.js';
 import { NorthIndianChartSVG, SouthIndianChartSVG } from './ChartsSvg.jsx';
-import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function NatalDomainsTab({
   chart, kc, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, selectedEvent,
   natalSub, setNatalSub,
   chartStyle, setChartStyle,
   expandedNodes, setExpandedNodes,
-  guideMode, darkMode,
+  guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [matrixQuery, setMatrixQuery] = useState('');
@@ -43,7 +43,7 @@ export default function NatalDomainsTab({
 
   return (
     <div className="space-y-4 text-xs">
-      {guideMode && <GuideBanner darkMode={darkMode} title="Natal & Phase 2 Domains">{GUIDE_BANNERS.natal}</GuideBanner>}
+      {guideMode && <GuideBanner darkMode={darkMode} cardKey={`natal:${natalSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className="flex flex-wrap gap-1.5 font-bold">
         {[
@@ -80,7 +80,7 @@ export default function NatalDomainsTab({
               <table className="w-full text-left border-collapse font-mono text-[11px]">
                 <thead>
                   <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                    <th className="py-1.5">Cusp</th><th>Sign &amp; DMS</th><th>RL</th><th>StL</th><th>SL</th><th>SSL</th><th>SukL</th><th>PraL</th><th>SS Arc%</th>
+                    <th className="py-1.5">Cusp</th><th>Sign &amp; DMS</th><th><InfoTip label="RL" tip="Sign Lord (broadest layer)" /></th><th><InfoTip label="StL" tip="Star Lord (Involvement)" /></th><th><InfoTip label="SL" tip="Sub Lord (Commitment)" /></th><th><InfoTip label="SSL" tip="Sub-Sub Lord — final decision-maker in KCIL" /></th><th><InfoTip label="SukL" tip="5th level Sukshma Lord" /></th><th><InfoTip label="PraL" tip="6th level Prana Lord" /></th><th><InfoTip label="SS Arc%" tip="Position (0–100%) inside the Sub-Sub arc; used in BTR Gate 3 gender check" /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -103,7 +103,7 @@ export default function NatalDomainsTab({
             <table className="w-full text-left border-collapse font-mono text-[11px]">
               <thead>
                 <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                  <th className="py-1.5">Planet</th><th>Sign &amp; DMS</th><th>Bhava</th><th>RL-StL-SL-SSL</th><th>PS</th><th>Bunched</th><th>Inv (Star)</th><th>Com (Sub)</th><th>End (SSL)</th>
+                  <th className="py-1.5">Planet</th><th>Sign &amp; DMS</th><th><InfoTip label="Bhava" tip="Placidus house occupied by the planet" /></th><th>RL-StL-SL-SSL</th><th><InfoTip label="PS" tip="Positional Status (5 rules). Only PS planets include occupied Bhava at Sub/SSL levels (D1)." /></th><th><InfoTip label="Bunched" tip="When Star=Sub (or PS + Self=Sub), Commitment shifts to SSL." /></th><th><InfoTip label="Inv (Star)" tip="Involvement: houses linked via Star Lord (+ Self if PS)" /></th><th><InfoTip label="Com (Sub)" tip="Commitment: PS-gated houses linked via effective Sub Lord (D1)" /></th><th><InfoTip label="End (SSL)" tip="End Result: PS-gated houses linked via SSL (must hit ≥1 relevant cusp per D2)" /></th>
                 </tr>
               </thead>
               <tbody>

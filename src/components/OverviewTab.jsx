@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Search, Shield, XCircle } from 'lucide-react';
 import { toSignDMS } from '../ephemeris/constants.js';
-import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { QUICK_START_STEPS, translatePromise } from '../data/guidance.js';
+import { APPENDIX_B_EVENTS, APPENDIX_B_META } from '../data/appendixB.js';
+import { explainBtrSummary, translatePromise } from '../data/guidance.js';
 import { evalPlanetStrict } from '../engine/promise.js';
-import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 const RADAR_IDS = [
   'h7_marriage', 'h10_promotion', 'h6_job', 'h2_wealth',
@@ -12,8 +12,8 @@ const RADAR_IDS = [
 ];
 
 export default function OverviewTab({
-  chart, kc, btrIntegrity, liveNow, todayStr,
-  smartQuery, setSmartQuery, onFindDates, guideMode, darkMode,
+  birth, chart, kc, btrIntegrity, liveNow, todayStr,
+  smartQuery, setSmartQuery, onFindDates, guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, mutedCls } = getThemeTokens(darkMode);
 
@@ -26,36 +26,39 @@ export default function OverviewTab({
   return (
     <div className="space-y-4">
       {guideMode && (
-        <GuideBanner darkMode={darkMode} title="4-Step KCIL Quick Start">
-          {QUICK_START_STEPS.map((s, i) => `(${i + 1}) ${s}`).join(' ')}
-        </GuideBanner>
+        <GuideBanner darkMode={darkMode} cardKey="overview" onOpenLearn={onOpenLearn} />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Plain-English Event Search */}
         <div className={`lg:col-span-7 rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-1">
             <h2 className="text-sm font-extrabold flex items-center gap-2">
-              <Search className="w-4 h-4 text-indigo-500" /> Smart Event Search (66 Selected Queries from Appendix B)
+              <Search className="w-4 h-4 text-indigo-500" /> Smart Event Search ({APPENDIX_B_META.title})
             </h2>
+            <span className={`text-[11px] ${mutedCls}`}>Hover any badge for plain-English meaning</span>
           </div>
           <input
             value={smartQuery}
             onChange={(e) => setSmartQuery(e.target.value)}
-            placeholder="Type marriage, job, promotion, foreign travel, property, child, loan, health..."
+            placeholder="Type marriage, job, promotion, foreign travel, property, child, loan, health, surgery, transfer..."
             className={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
             {smartMatches.map((ev) => {
               const pEval = evalPlanetStrict(chart, kc, chart.cusps[ev.primary - 1].ssl, ev, { isPrimaryCuspSSL: true });
+              const plainText = translatePromise(pEval.status, ev.name);
               return (
-                <div key={ev.id} title={translatePromise(pEval.status, ev.name)} className={`p-2.5 rounded-xl border flex flex-col justify-between gap-2 ${subCardCls}`}>
+                <div key={ev.id} title={plainText} className={`p-2.5 rounded-xl border flex flex-col justify-between gap-1.5 ${subCardCls}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="text-xs font-bold leading-snug">H{ev.house}: {ev.name}</div>
                     <StatusBadge status={pEval.status} dark={darkMode} />
                   </div>
+                  {guideMode && (
+                    <div className={`text-[10.5px] leading-snug line-clamp-2 ${mutedCls}`}>{plainText}</div>
+                  )}
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className={mutedCls}>Pri:{ev.primary} | Sup:{ev.supporting.join(',')}</span>
+                    <span className={mutedCls}>Pri:H{ev.primary} | Sup:[{ev.supporting.join(',')}]</span>
                     <button
                       type="button"
                       onClick={() => onFindDates(ev.id)}
@@ -74,10 +77,19 @@ export default function OverviewTab({
         <div className="lg:col-span-5 space-y-4">
           <div className={`rounded-2xl border p-4 space-y-2.5 text-xs ${cardCls}`}>
             <h2 className="text-sm font-extrabold flex items-center gap-2"><Clock className="w-4 h-4 text-indigo-500" /> Right Now Snapshot ({todayStr})</h2>
-            <div className={`p-2.5 rounded-xl border font-mono ${subCardCls}`}>
-              <div><b>5-Level Dasha:</b> {liveNow.d.MD} – {liveNow.d.AD} – {liveNow.d.PD} – {liveNow.d.SD} – {liveNow.d.PrD}</div>
-              <div className={`mt-1 ${mutedCls}`}><b>Progressed Asc Era:</b> {toSignDMS(liveNow.pr.progAsc.deg)} (Sign Lord: {liveNow.pr.progAsc.rl})</div>
-              <div className={`mt-1 ${mutedCls}`}><b>House System:</b> {chart.houseSystem} | <b>Badhaka:</b> H{chart.badhakaHouse}</div>
+            <div className={`p-2.5 rounded-xl border font-mono space-y-1 ${subCardCls}`}>
+              <div>
+                <InfoTip label="5-Level Dasha:" tip="MD (years) – AD (months) – PD (weeks) – SD (days) – PrD (hours) running right now." className="font-bold" />{' '}
+                {liveNow.d.MD} – {liveNow.d.AD} – {liveNow.d.PD} – {liveNow.d.SD} – {liveNow.d.PrD}
+              </div>
+              <div className={mutedCls}>
+                <InfoTip label="Progressed Asc Era:" tip="Your Ascendant slowly progresses forward across your life at Vimshottari speed." className="font-bold" />{' '}
+                {toSignDMS(liveNow.pr.progAsc.deg)} (Sign Lord: {liveNow.pr.progAsc.rl})
+              </div>
+              <div className={mutedCls}>
+                <b>House System:</b> {chart.houseSystem} |{' '}
+                <InfoTip label={`Badhaka: H${chart.badhakaHouse}`} tip="Obstructing house determined by Ascendant modality (Movable=H11, Fixed=H9, Common=H7)." className="font-bold" />
+              </div>
             </div>
           </div>
 
@@ -86,21 +98,22 @@ export default function OverviewTab({
               <h2 className="text-sm font-extrabold flex items-center gap-2"><Shield className="w-4 h-4 text-emerald-500" /> BTR Readiness Coach (L13 5 Gates)</h2>
               <span className="font-bold text-indigo-500">{btrIntegrity.score}/5 Passed</span>
             </div>
+            <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{explainBtrSummary(btrIntegrity, birth?.tob)}</p>
             {btrIntegrity.isRounded && (
-              <div className="p-2 rounded-lg bg-amber-500/15 text-amber-600 font-semibold flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Birth time ends in rounded 5-min/00s — calibrate in BTR before exact timing.
+              <div className="p-2 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-300 font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Birth time ends in rounded 5-min/00s — calibrate in Rectification (BTR) before exact timing.
               </div>
             )}
             <div className="grid grid-cols-2 gap-1.5 text-[11px]">
               {[
-                ['G1: Asc → 1/7/10', btrIntegrity.g1],
-                ['G2: Asc SSL ↔ Mo StL', btrIntegrity.g2],
-                ['G3: SS-Arc Gender', btrIntegrity.g3],
-                ['G4: Moon → 1/7/10', btrIntegrity.g4],
-                ['G5: Prana → 1/7/10', btrIntegrity.g5],
-                ['SSL² Gender Note', btrIntegrity.g3SSL2],
-              ].map(([lbl, ok]) => (
-                <div key={lbl} className={`px-2 py-1.5 rounded-lg border flex items-center justify-between ${subCardCls}`}>
+                ['G1: Asc → 1/7/10', btrIntegrity.g1, 'At least 2 of Ascendant’s co-rulers (RL/StL/SL/SSL) must link to self/marriage/career (1, 7, or 10).'],
+                ['G2: Asc SSL ↔ Mo StL', btrIntegrity.g2, 'Ascendant SSL must be related to Birth Moon Star Lord (same planet, Star/Sub/SSL cross, or same Star).'],
+                ['G3: SS-Arc Gender', btrIntegrity.g3, 'Birth gender matches Odd/Even Ascendant sign and first/second 50% half of the Sub-Sub arc.'],
+                ['G4: Moon → 1/7/10', btrIntegrity.g4, 'At least 2 of Moon’s co-rulers (RL/StL/SL/SSL) link to houses 1, 7, or 10.'],
+                ['G5: Prana → 1/7/10', btrIntegrity.g5, 'Birth Prana Dasha lord links to at least two of houses 1, 7, and 10.'],
+                ['SSL² Gender Note', btrIntegrity.g3SSL2, 'Supporting check: sign gender of the SSL of the Ascendant SSL.'],
+              ].map(([lbl, ok, tip]) => (
+                <div key={lbl} title={tip} className={`px-2 py-1.5 rounded-lg border flex items-center justify-between cursor-help ${subCardCls}`}>
                   <span>{lbl}</span>
                   {ok ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <XCircle className="w-3.5 h-3.5 text-rose-500" />}
                 </div>
@@ -112,7 +125,10 @@ export default function OverviewTab({
 
       {/* 8-Domain Life Radar */}
       <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-        <h2 className="text-sm font-extrabold">8-Domain Life Radar (Current Bhukti: {liveNow.d.AD} / Antara: {liveNow.d.PD})</h2>
+        <div className="flex items-center justify-between flex-wrap gap-1">
+          <h2 className="text-sm font-extrabold">8-Domain Life Radar (Current Bhukti: {liveNow.d.AD} / Antara: {liveNow.d.PD})</h2>
+          <span className={`text-[11px] ${mutedCls}`}>Click any card to open its 6-Stage Exact Date Finder</span>
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           {RADAR_IDS.map((id) => {
             const ev = APPENDIX_B_EVENTS.find((e) => e.id === id);
@@ -123,6 +139,7 @@ export default function OverviewTab({
               <button
                 key={id}
                 type="button"
+                title={translatePromise(pri.status, ev.name)}
                 onClick={() => onFindDates(id)}
                 className={`p-3 rounded-xl border text-left space-y-1.5 hover:border-indigo-500 transition ${subCardCls}`}
               >

@@ -63,6 +63,7 @@ export default function App() {
   const [guideMode, setGuideMode] = useState(true);
   const [showGlossary, setShowGlossary] = useState(false);
   const [glossarySearch, setGlossarySearch] = useState('');
+  const openLearn = useCallback((term = '') => { setGlossarySearch(term); setShowGlossary(true); }, []);
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [savedCharts, setSavedCharts] = useState(() => {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CHARTS) || '[]'); } catch { return []; }
@@ -189,7 +190,7 @@ export default function App() {
             <button type="button" onClick={() => setGuideMode((v) => !v)} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${guideMode ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
               <HelpCircle className="w-3.5 h-3.5" /> Guide: {guideMode ? 'ON' : 'OFF'}
             </button>
-            <button type="button" onClick={() => setShowGlossary(true)} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`}>
+            <button type="button" onClick={() => openLearn('')} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`}>
               <BookOpen className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Learn KCIL</span>
             </button>
             <button type="button" onClick={() => setShowManualDrawer(true)} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`} title="Manual True Astrology D-M-S Override">
@@ -349,6 +350,7 @@ export default function App() {
 
         {activeWorkspace === 'overview' && (
           <OverviewTab
+            birth={birth}
             chart={chart}
             kc={kc}
             btrIntegrity={btrIntegrity}
@@ -358,6 +360,7 @@ export default function App() {
             setSmartQuery={setSmartQuery}
             onFindDates={(evId) => { setSelectedEventId(evId); setActiveWorkspace('timing'); setTimingSub('finder'); }}
             guideMode={guideMode}
+            onOpenLearn={openLearn}
             darkMode={darkMode}
           />
         )}
@@ -392,6 +395,7 @@ export default function App() {
             blindEventIds={blindEventIds}
             setBlindEventIds={setBlindEventIds}
             guideMode={guideMode}
+            onOpenLearn={openLearn}
             darkMode={darkMode}
           />
         )}
@@ -409,6 +413,7 @@ export default function App() {
             expandedNodes={expandedNodes}
             setExpandedNodes={setExpandedNodes}
             guideMode={guideMode}
+            onOpenLearn={openLearn}
             darkMode={darkMode}
           />
         )}
@@ -428,6 +433,7 @@ export default function App() {
             targetTime={targetTime}
             setTargetTime={setTargetTime}
             guideMode={guideMode}
+            onOpenLearn={openLearn}
             darkMode={darkMode}
           />
         )}
@@ -452,6 +458,7 @@ export default function App() {
             setNewEvId={setNewEvId}
             onApplyTime={(tob) => { setBirth((b) => ({ ...b, tob })); notify(`Applied ${tob}`); }}
             guideMode={guideMode}
+            onOpenLearn={openLearn}
             darkMode={darkMode}
           />
         )}
@@ -474,6 +481,7 @@ export default function App() {
             setHoraryNum={setHoraryNum}
             rpNow={rpNow}
             guideMode={guideMode}
+            onOpenLearn={openLearn}
             darkMode={darkMode}
           />
         )}

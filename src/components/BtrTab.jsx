@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { GUIDE_BANNERS } from '../data/guidance.js';
+import { explainBtrSummary } from '../data/guidance.js';
 import { computeLiveRulingPlanets, computeTattvaAtBirth, getMoon24hTransitions } from '../engine/btr.js';
 import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
@@ -12,7 +12,7 @@ export default function BtrTab({
   rpNow, setRpNow,
   calibRows, onRunCalibration,
   newEvLabel, setNewEvLabel, newEvDate, setNewEvDate, newEvId, setNewEvId,
-  onApplyTime, guideMode, darkMode,
+  onApplyTime, guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
   const liveRP = useMemo(() => computeLiveRulingPlanets(birth, rpNow, ayanMode), [birth, rpNow, ayanMode]);
@@ -21,7 +21,7 @@ export default function BtrTab({
 
   return (
     <div className="space-y-4 text-xs">
-      {guideMode && <GuideBanner darkMode={darkMode} title="Rectification (BTR)">{GUIDE_BANNERS.btr}</GuideBanner>}
+      {guideMode && <GuideBanner darkMode={darkMode} cardKey={`btr:${btrSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className="flex flex-wrap gap-1.5 font-bold">
         {[['gates', '5-Gate BTR & Live 6-Level RP'], ['calib', '5-Clock Multi-Event Calibration'], ['tattva', 'Moon 24h & Tattva']].map(([id, lbl]) => (
@@ -35,6 +35,7 @@ export default function BtrTab({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
             <h3 className="font-extrabold text-sm">All 5 Mandatory Lesson 13 BTR Gates ({btrIntegrity.score}/5)</h3>
+            <p className="text-[11px] opacity-80">{explainBtrSummary(btrIntegrity, birth.tob)}</p>
             {[
               ['Gate 1: Asc Co-Rulers link to 1/7/10', btrIntegrity.g1],
               ['Gate 2: Asc SSL related (incl. SSL) to Birth Moon StL', btrIntegrity.g2],

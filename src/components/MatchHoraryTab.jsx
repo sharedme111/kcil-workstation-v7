@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { BOOK_REFERENCE_CHARTS, DEFAULT_DASHA_YEAR_DAYS, toSignDMS } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { GUIDE_BANNERS } from '../data/guidance.js';
+import { explainHoraryVerdict, explainMatchSummary } from '../data/guidance.js';
 import { analyzeKhullarChart } from '../engine/interlinks.js';
 import { HORARY_2193, castHoraryChart, compareTwins, evaluateSevenStepMatch } from '../engine/horaryMatch.js';
 import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
@@ -12,7 +12,7 @@ export default function MatchHoraryTab({
   mthSub, setMthSub,
   partnerBirth, setPartnerBirth,
   horaryMode, setHoraryMode, horaryNum, setHoraryNum, rpNow,
-  guideMode, darkMode,
+  guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
 
@@ -38,7 +38,7 @@ export default function MatchHoraryTab({
 
   return (
     <div className="space-y-4 text-xs">
-      {guideMode && <GuideBanner darkMode={darkMode} title="Match, Twins & Horary">{GUIDE_BANNERS.mth}</GuideBanner>}
+      {guideMode && <GuideBanner darkMode={darkMode} cardKey={`mth:${mthSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className="flex flex-wrap gap-1.5 font-bold">
         {[['match', '7-Step Matchmaking'], ['twins', 'Side-by-Side Twins'], ['horary', '1–2193 Horary & Instant Prashna']].map(([id, lbl]) => (
@@ -64,6 +64,7 @@ export default function MatchHoraryTab({
               {BOOK_REFERENCE_CHARTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </div>
+          <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{explainMatchSummary(matchRes)}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 1 — All 4 RPs Cross-Link:</b> <StatusBadge status={matchRes.step1 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
@@ -134,6 +135,7 @@ export default function MatchHoraryTab({
             )}
             <span className={mutedCls}>Total Arcs: <b>{HORARY_2193.length}</b> (2187 + 6 sign splits) • Recast: <b>{horaryData.hChart.recastMethod || horaryData.hChart.houseSystem}</b></span>
           </div>
+          <div className={`p-2.5 rounded-xl border font-semibold ${subCardCls}`}>{explainHoraryVerdict(horaryData.c11Eval.status, horaryData.priEval.status, selectedEvent.name)}</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
               <div className="font-bold">Horary Ascendant</div>
