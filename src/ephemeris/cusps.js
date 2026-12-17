@@ -126,11 +126,14 @@ export function castChart(birth, opts = {}) {
   const planets = {};
   PLANET_ORDER.forEach((p) => {
     const sub = getSubdivisions(rawPlanDegs[p]);
+    const spd = ephem.speeds?.[p] ?? 0;
     planets[p] = {
       name: p,
       ...sub,
       bhava: getBhavaForDeg(rawPlanDegs[p], cuspDegs),
       navamsa: getNavamsaSign(rawPlanDegs[p]),
+      speed: Number(spd.toFixed(5)),
+      isRetrograde: (p === 'Ra' || p === 'Ke') ? true : spd < 0,
     };
   });
 
@@ -147,6 +150,7 @@ export function castChart(birth, opts = {}) {
     ayanDMS: toDMS(ayan),
     ayanMode,
     geoLat,
+    eps: ephem.eps,
     abovePolar: ephem.abovePolar,
     houseSystem: ephem.houseSystem,
     badhakaHouse,

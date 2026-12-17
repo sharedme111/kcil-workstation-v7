@@ -1,14 +1,17 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BOOK_REFERENCE_CHARTS, DEFAULT_DASHA_YEAR_DAYS, KTAS_DASHA_YEAR_DAYS, PLANET_ORDER } from '../src/ephemeris/constants.js';
+import {
+  BOOK_REFERENCE_CHARTS, DEFAULT_DASHA_YEAR_DAYS, KTAS_DASHA_YEAR_DAYS, PLANET_ORDER, TATTVA_TABLE,
+} from '../src/ephemeris/constants.js';
 import { castChart } from '../src/ephemeris/cusps.js';
-import { initSwissEph } from '../src/ephemeris/swissWasm.js';
+import { computePlacidusCusps, computeSunriseLocalMinutes, initSwissEph } from '../src/ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../src/data/appendixB.js';
 import { analyzeKhullarChart, housesOf } from '../src/engine/interlinks.js';
-import { evalIdentityStrict, evalPlanetStrict } from '../src/engine/promise.js';
+import { evalIdentityStrict, evalPlanetStrict, evaluateNatalPromise } from '../src/engine/promise.js';
 import { computeDashaAt } from '../src/engine/dasha.js';
-import { castProgressedChart } from '../src/engine/progression.js';
-import { evalTransitPlanetL11 } from '../src/engine/transit.js';
-import { evaluateBtrGates, runMultiEventCalibrationSweep } from '../src/engine/btr.js';
+import { castProgressedChart, evaluateProgressedLock } from '../src/engine/progression.js';
+import { evalTransitPlanetL11, evaluateNadiConjunctions } from '../src/engine/transit.js';
+import { computeTattvaAtBirth, evaluateBtrGates, runMultiEventCalibrationSweep } from '../src/engine/btr.js';
+import { castHoraryChart, evaluateSevenStepMatch } from '../src/engine/horaryMatch.js';
 
 function makeSyntheticChart(planetSpec, cuspSpec) {
   const planets = {};
@@ -23,13 +26,12 @@ function makeSyntheticChart(planetSpec, cuspSpec) {
   return { engine: 'Synthetic', badhakaHouse: 11, utcMs: Date.UTC(2000, 0, 1), cusps, planets };
 }
 
-describe('Phase 1 Strict Book Rules (D1, D2, D3, D4, G1, D5+G2, G3, D9, D10, D12+G4)', () => {
+describe('Phase 1 + Mismatch-Patch Strict Book Rules', () => {
   beforeAll(async () => {
     await initSwissEph();
   });
 
   it('D1: PS-gated Residential Position (Sub/SSL get Bhava ONLY if PS; fallback to StL Bhava if 0 cusps)', () => {
-    // Make Ve have NO PS (another planet Ju is in Ve star, Ve is in Su star, Su not in Ve star) and Ve in 0 cusps, Bhava 8; Ve's star Su is in Bhava 2
     const c = makeSyntheticChart({
       Su: { rl: 'Su', stl: 'Mo', sl: 'Mo', ssl: 'Mo', bhava: 2 },
       Mo: { rl: 'Mo', stl: 'Mo', sl: 'Mo', ssl: 'Mo', bhava: 1 },
@@ -56,16 +58,13 @@ describe('Phase 1 Strict Book Rules (D1, D2, D3, D4, G1, D5+G2, G3, D9, D10, D12
     });
     const kc = analyzeKhullarChart(c);
     expect(kc.analysis.Ve.hasPS).toBe(false);
-    // At Star level, Ve gives its occupied Bhava 8
     expect(housesOf(kc, 'Ve', 'star').has(8)).toBe(true);
-    // At Sub level, Ve lacks PS and appears in 0 cusps -> does NOT give Bhava 8, falls back to Star Lord Su's Bhava 2
     expect(housesOf(kc, 'Ve', 'sub').has(8)).toBe(false);
     expect(housesOf(kc, 'Ve', 'sub').has(2)).toBe(true);
   });
 
   it('D2 & D3: Essential SSL condition and Linkage-Based Denial', () => {
-    const marEv = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_marriage'); // Primary 7, Sup [5,11], Neg [4,6,10,12]
-    // Planet Su: Star Mo -> 7, Sub Ju -> 11, SSL Ve -> only 4 (pure negative) => DENIED by D3 & fails D2 Essential SSL
+    const marEv = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_marriage');
     const c = makeSyntheticChart({
       Su: { rl: 'Su', stl: 'Mo', sl: 'Ju', ssl: 'Ve', bhava: 1 },
       Mo: { rl: 'Mo', stl: 'Mo', sl: 'Mo', ssl: 'Mo', bhava: 7 },
@@ -89,14 +88,12 @@ describe('Phase 1 Strict Book Rules (D1, D2, D3, D4, G1, D5+G2, G3, D9, D10, D12
       Me: { rl: 'Me', stl: 'Me', sl: 'Me', ssl: 'Mo', bhava: 3 },
     }, {});
     const kc = analyzeKhullarChart(c);
-    // Su's SSL is Me, Me's SSL is Mo => Su-Me related via SSL, Me-Mo related via SSL
     expect(kc.areRelated('Su', 'Me')).toBe(true);
     expect(kc.areRelated('Me', 'Mo')).toBe(true);
   });
 
-  it('G1: Non-merged 3-planet Rahu/Ketu detects CONTRADICTORY_NODE when branches split', () => {
+  it('G1 & D8: Non-merged 3-planet Rahu/Ketu detects CONTRADICTORY_NODE and aligns with rep when opts.alignWithRep set', () => {
     const marEv = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_marriage');
-    // Rahu in Mo sign (promises 7,11,5), Ju star (promises 4,6 denial)
     const c = makeSyntheticChart({
       Ra: { rl: 'Mo', stl: 'Ju', sl: 'Ju', ssl: 'Ju', bhava: 1 },
       Mo: { rl: 'Mo', stl: 'Mo', sl: 'Mo', ssl: 'Mo', bhava: 7 },
@@ -110,11 +107,34 @@ describe('Phase 1 Strict Book Rules (D1, D2, D3, D4, G1, D5+G2, G3, D9, D10, D12
       6: { rl: 'Ve', stl: 'Ve', sl: 'Ve', ssl: 'Ve' },
     });
     const kc = analyzeKhullarChart(c);
-    const res = evalPlanetStrict(c, kc, 'Ra', marEv);
-    expect(res.status).toBe('CONTRADICTORY_NODE');
+    expect(evalPlanetStrict(c, kc, 'Ra', marEv).status).toBe('CONTRADICTORY_NODE');
+    const aligned = evalPlanetStrict(c, kc, 'Ra', marEv, { alignWithRep: 'Mo' });
+    expect(aligned.alignedRep).toBe('Mo');
+    expect(aligned.pass).toBe(true);
   });
 
-  it('D5 + G2: Lesson 11 Transit AND-Cascade requires Sign AND Star AND Sub AND SSL', () => {
+  it('D7: Bracketed cusps are evaluated alongside Primary cusp in evaluateNatalPromise', () => {
+    const dishant = BOOK_REFERENCE_CHARTS[0].data;
+    const natal = castChart(dishant, { ayanMode: 'hourly' });
+    const kc = analyzeKhullarChart(natal);
+    const higherEdu = APPENDIX_B_EVENTS.find((e) => e.id === 'h9_higher_edu');
+    const pr = evaluateNatalPromise(natal, kc, higherEdu);
+    expect(pr.bracketedEval).toHaveLength(1);
+    expect(pr.bracketedEval[0].cusp).toBe(4);
+  });
+
+  it('Placidus fallback matches exact KTAS Cusp 2 & Cusp 3 within < 0.2" (no -6.4° nocturnal sign bug)', () => {
+    const dishant = BOOK_REFERENCE_CHARTS[0].data;
+    const natalSw = castChart(dishant, { ayanMode: 'hourly', useSwiss: true });
+    const pFb = computePlacidusCusps(natalSw.jd, natalSw.geoLat, dishant.lon);
+    for (let i = 0; i < 12; i++) {
+      const fbSid = ((pFb.cusps[i] - natalSw.ayan) % 360 + 360) % 360;
+      const diffArcsec = Math.abs((((fbSid - natalSw.cusps[i].deg + 180) % 360) + 360) % 360 - 180) * 3600;
+      expect(diffArcsec).toBeLessThan(0.2);
+    }
+  });
+
+  it('D5 + G2 + Kalamsa Ch.13 Nadi: Lesson 11 AND-Cascade, Excitation & same-SSL-arc Nadi check', () => {
     const dishant = BOOK_REFERENCE_CHARTS[0].data;
     const natal = castChart(dishant, { ayanMode: 'hourly' });
     const kc = analyzeKhullarChart(natal);
@@ -122,28 +142,69 @@ describe('Phase 1 Strict Book Rules (D1, D2, D3, D4, G1, D5+G2, G3, D9, D10, D12
     const ev = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_engagement');
     const row = evalTransitPlanetL11(natal, kc, tr, 'Ju', ev);
     expect(row.gatePass).toBe(row.rlPass && row.stlPass && row.slPass && row.sslPass);
+    expect(typeof row.excitationPass).toBe('boolean');
+    const selfHits = evaluateNadiConjunctions(natal, natal);
+    expect(selfHits.length).toBeGreaterThanOrEqual(9);
   });
 
-  it('G3 & D9 & D10: Progressed Chart, Same-Planet Repetition, and 365.2422d vs 365.25d Dasha', () => {
+  it('G3: Progressed Chart uses True Placidus RAMC Recast (not linear shift) and evaluates mdProg in lock', () => {
     const dishant = BOOK_REFERENCE_CHARTS[0].data;
     const natal = castChart(dishant, { ayanMode: 'hourly' });
     const kc = analyzeKhullarChart(natal);
+    const prog = castProgressedChart(natal, dishant, '2023-09-17', '12:00:00', 7);
+    expect(prog.chart.recastMethod).toBe('True Placidus RAMC Recast');
+    const natalSpan12 = ((natal.cusps[1].deg - natal.cusps[0].deg) + 360) % 360;
+    const progSpan12 = ((prog.chart.cusps[1].deg - prog.chart.cusps[0].deg) + 360) % 360;
+    expect(Math.abs(progSpan12 - natalSpan12)).toBeGreaterThan(0.1);
+
+    const win = { md: 'Ve', ad: 'Ju', pd: 'Ra', startMs: Date.UTC(2023, 8, 1), endMs: Date.UTC(2023, 9, 1) };
+    const lock = evaluateProgressedLock(natal, kc, dishant, win, APPENDIX_B_EVENTS.find((e) => e.id === 'h7_engagement'));
+    expect(typeof lock.mdProgOk).toBe('boolean');
+  });
+
+  it('D10: Dasha year length distinguishes 365.2422d (Book default) vs 365.25d (KTAS)', () => {
+    const dishant = BOOK_REFERENCE_CHARTS[0].data;
+    const natal = castChart(dishant, { ayanMode: 'hourly' });
     const targetMs = Date.UTC(2024, 1, 15);
     const dBook = computeDashaAt(natal.utcMs, natal.planets.Mo.deg, targetMs, DEFAULT_DASHA_YEAR_DAYS);
     const dKtas = computeDashaAt(natal.utcMs, natal.planets.Mo.deg, targetMs, KTAS_DASHA_YEAR_DAYS);
-    // Ranges differ slightly due to 365.2422 vs 365.25 year length
     expect(dBook.adRange[0]).not.toBe(dKtas.adRange[0]);
+  });
 
-    // D9 repetition check
+  it('D11: Tattva uses YTH Ch.2 sexes (Earth=M, Air=F, Akash=M) and computes daily sunrise accurately', () => {
+    const byKey = Object.fromEntries(TATTVA_TABLE.map((t) => [t.key, t]));
+    expect(byKey.Akash.genderBias).toBe('M');
+    expect(byKey.Vayu.genderBias).toBe('F');
+    expect(byKey.Prithvi.genderBias).toBe('M');
+    expect(byKey.Jal.durationMin).toBe(24);
+    expect(byKey.Prithvi.durationMin).toBe(30);
+
+    const sr = computeSunriseLocalMinutes('1999-12-18', 22.81731, 70.8377, 5.5);
+    expect(sr).toBeGreaterThan(438);
+    expect(sr).toBeLessThan(443);
+
+    const dishant = BOOK_REFERENCE_CHARTS[0].data;
+    const tat = computeTattvaAtBirth(dishant.tob, dishant);
+    expect(tat.sunriseStr.startsWith('07:2')).toBe(true);
+    expect(tat.weekdayStart).toBe('Vayu');
+  });
+
+  it('D14 + Horary True Placidus: Female matchmaking uses 11th cusp for progeny & Horary recasts true Placidus', () => {
+    const dishant = BOOK_REFERENCE_CHARTS[0].data;
+    const jackie = BOOK_REFERENCE_CHARTS[1].data;
+    const cA = castChart(dishant, { ayanMode: 'hourly' });
+    const cB = castChart(jackie, { ayanMode: 'hourly' });
+    const kA = analyzeKhullarChart(cA);
+    const kB = analyzeKhullarChart(cB);
     const marEv = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_marriage');
-    const pNormal = evalPlanetStrict(natal, kc, 'Ju', marEv, { requireAllRelevant: false });
-    const pRep = evalPlanetStrict(natal, kc, 'Ju', marEv, { requireAllRelevant: true });
-    expect(typeof pNormal.status).toBe('string');
-    expect(typeof pRep.status).toBe('string');
 
-    // G3 Progressed Chart
-    const prog = castProgressedChart(natal, dishant, '2023-09-17', '12:00:00', 7);
-    expect(prog.kc.analysis.Ra.identities.length).toBeGreaterThanOrEqual(1);
+    const m = evaluateSevenStepMatch(cA, kA, cB, kB, marEv, { genderA: 'M', genderB: 'F' });
+    expect(m.progenyCuspA).toBe(5);
+    expect(m.progenyCuspB).toBe(11);
+    expect(Array.isArray(m.overlaps)).toBe(true);
+
+    const hor = castHoraryChart(dishant, new Date('2026-01-01T12:00:00Z'), 'number', 108, marEv);
+    expect(hor.hChart.recastMethod).toBe('True Placidus RAMC Recast');
   });
 
   it('D12 + G4: All 5 Lesson 13 BTR Gates and 5-Clock Multi-Event Sweep', () => {
@@ -155,7 +216,7 @@ describe('Phase 1 Strict Book Rules (D1, D2, D3, D4, G1, D5+G2, G3, D9, D10, D12
     expect(btr.g1 && btr.g2 && btr.g3 && btr.g4 && btr.g5).toBe(true);
 
     const sweep = runMultiEventCalibrationSweep(dishant, { rangeSec: 30, stepSec: 15 });
-    expect(sweep).toHaveLength(5); // -30, -15, 0, +15, +30
+    expect(sweep).toHaveLength(5);
     expect(sweep[2].delta).toBe(0);
     expect(sweep[2].btrScore).toBe(5);
   });

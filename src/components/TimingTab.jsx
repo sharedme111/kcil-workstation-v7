@@ -37,7 +37,7 @@ export default function TimingTab({
         <div className="space-y-4 text-xs">
           <div className={`rounded-2xl border p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end ${cardCls}`}>
             <label className="md:col-span-5 space-y-1">
-              <span className={`font-bold ${mutedCls}`}>66 Selected Queries from Appendix B (~110 in book)</span>
+              <span className={`font-bold ${mutedCls}`}>Full 115 Appendix B Queries (Key to Learn + Kalamsa)</span>
               <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className={`w-full px-3 py-2 rounded-xl border font-semibold ${inputCls}`}>
                 {APPENDIX_B_EVENTS.map((ev) => (
                   <option key={ev.id} value={ev.id}>
@@ -77,6 +77,14 @@ export default function TimingTab({
                 <div className={`mt-1 ${mutedCls}`}>Inv: [{kc.analysis[natalPromise.priSSL].inv.join(',')}] • Com: [{kc.analysis[natalPromise.priSSL].com.join(',')}] • End: [{kc.analysis[natalPromise.priSSL].end.join(',')}]</div>
               </div>
             </div>
+            {natalPromise.bracketedEval?.length > 0 && (
+              <div className={`p-2.5 rounded-xl border flex flex-wrap items-center gap-2 ${subCardCls}`}>
+                <b>D7 Bracketed Cusps:</b>
+                {natalPromise.bracketedEval.map((b) => (
+                  <span key={b.cusp} className="inline-flex items-center gap-1">H{b.cusp} (SSL {b.ssl}): <StatusBadge status={b.status} dark={darkMode} /></span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -123,7 +131,7 @@ export default function TimingTab({
                   <div className={`p-2.5 rounded-xl border ${subCardCls}`}>Select a Stage 3 window and click Run Stages 5 &amp; 6.</div>
                 ) : finderDayRows.map((d) => (
                   <div key={d.date} className={`p-2 rounded-lg border font-mono text-[11px] flex justify-between ${subCardCls}`}>
-                    <span><b>{d.date}</b> | {d.excP}4:{d.exc4 ? '✓' : '3/4'} | SD:{d.sd} PrD:{d.prd}</span>
+                    <span><b>{d.date}</b> | {d.tier || (d.exc4 ? '4/4' : '3/4')} ({d.excP}) | SD:{d.sd} PrD:{d.prd}</span>
                     <span>Mo:{d.moStL} SuSL:{d.suSL}</span>
                   </div>
                 ))}

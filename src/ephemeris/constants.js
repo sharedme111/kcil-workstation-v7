@@ -49,14 +49,37 @@ export const LONGEVITY_HOUSES = {
   deathSupporting: [2, 7, 12, 8],
 };
 
-// Classical Pancha-Mahabhuta Tattva Cycle (90-min cycle: Akash 6m, Vayu 12m, Agni 18m, Prithvi 24m, Jala 30m)
+// Kalamsa Ch. 6 Modality-Aware Longevity Houses:
+// Life-giving: 1, 3, 5, 8 + 9 (if not Fixed) + 11 (if not Movable); Maraka: 2, 7, Badhaka
+export function getLongevityHouseSets(ascSignIdx) {
+  const mod = SIGNS[ascSignIdx % 12].modality;
+  const badhaka = BADHAKA[mod] || 11;
+  const life = [1, 3, 5, 8];
+  if (mod !== 'Fixed') life.push(9);
+  if (mod !== 'Movable') life.push(11);
+  const maraka = Array.from(new Set([2, 7, badhaka]));
+  return { modality: mod, badhaka, life, maraka };
+}
+
+// D11 Fix: Your True Horoscope Ch. 2 Table A/B Tattva Durations (6/12/18/24/30) & Corrected Sexes:
+// Akash = Male (6m), Vayu/Air = Female (12m), Agni/Fire = Male (18m), Jala/Water = Female (24m), Prithvi/Earth = Male (30m)
 export const TATTVA_TABLE = [
-  { name: 'Akash (Ether)', element: 'Ether', durationMin: 6, genderBias: 'Neutral', planet: 'Ju' },
-  { name: 'Vayu (Air)', element: 'Air', durationMin: 12, genderBias: 'M', planet: 'Sa' },
-  { name: 'Agni (Fire)', element: 'Fire', durationMin: 18, genderBias: 'M', planet: 'Ma' },
-  { name: 'Prithvi (Earth)', element: 'Earth', durationMin: 24, genderBias: 'F', planet: 'Me' },
-  { name: 'Jala (Water)', element: 'Water', durationMin: 30, genderBias: 'F', planet: 'Ve' },
+  { key: 'Akash', name: 'Akash (Ether)', element: 'Ether', durationMin: 6, genderBias: 'M', planet: 'Ju' },
+  { key: 'Vayu', name: 'Vayu (Air)', element: 'Air', durationMin: 12, genderBias: 'F', planet: 'Sa' },
+  { key: 'Agni', name: 'Agni (Fire)', element: 'Fire', durationMin: 18, genderBias: 'M', planet: 'Ma' },
+  { key: 'Jal', name: 'Jala (Water)', element: 'Water', durationMin: 24, genderBias: 'F', planet: 'Ve' },
+  { key: 'Prithvi', name: 'Prithvi (Earth)', element: 'Earth', durationMin: 30, genderBias: 'M', planet: 'Me' },
 ];
+
+export const WEEKDAY_START_TATTVA = {
+  0: 'Agni',    // Sunday
+  1: 'Jal',     // Monday
+  2: 'Agni',    // Tuesday
+  3: 'Prithvi', // Wednesday
+  4: 'Akash',   // Thursday
+  5: 'Jal',     // Friday
+  6: 'Vayu',    // Saturday
+};
 
 export const NAKSHATRAS = [
   'Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha',

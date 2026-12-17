@@ -17,7 +17,7 @@ export default function BtrTab({
   const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
   const liveRP = useMemo(() => computeLiveRulingPlanets(birth, rpNow, ayanMode), [birth, rpNow, ayanMode]);
   const moon24 = useMemo(() => getMoon24hTransitions(birth, ayanMode), [birth, ayanMode]);
-  const tattva = useMemo(() => computeTattvaAtBirth(birth.tob), [birth.tob]);
+  const tattva = useMemo(() => computeTattvaAtBirth(birth.tob, birth), [birth]);
 
   return (
     <div className="space-y-4 text-xs">
@@ -61,6 +61,12 @@ export default function BtrTab({
               <div><b>RP Asc:</b> {liveRP.asc.rl} – {liveRP.asc.stl} – {liveRP.asc.sl} – <b>{liveRP.asc.ssl}</b> – {liveRP.asc.sukl} – {liveRP.asc.pral}</div>
               <div><b>RP Moon:</b> {liveRP.moon.rl} – {liveRP.moon.stl} – {liveRP.moon.sl} – <b>{liveRP.moon.ssl}</b> – {liveRP.moon.sukl} – {liveRP.moon.pral}</div>
               <div><b>RP Sun:</b> {liveRP.sun.rl} – {liveRP.sun.stl} – {liveRP.sun.sl} – <b>{liveRP.sun.ssl}</b> – {liveRP.sun.sukl} – {liveRP.sun.pral}</div>
+              <div><b>AM/PM Band (YTH Ch.3):</b> {liveRP.ampmBand}</div>
+              <div><b>Direct RPs (SSSS→RL):</b> {(liveRP.rankedRPs || []).join(', ')}</div>
+              <div><b>D13 Indirect RPs:</b> {liveRP.indirectQualified?.length ? liveRP.indirectQualified.map((x) => `${x.planet} (${x.reasons[0]})`).join(' • ') : 'None'}</div>
+              {liveRP.retrogradeDirectRPs?.length > 0 && (
+                <div className="text-amber-500 font-bold">D13 Retrograde RP Caution: {liveRP.retrogradeDirectRPs.join(', ')}</div>
+              )}
             </div>
           </div>
         </div>
@@ -137,7 +143,7 @@ export default function BtrTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-extrabold text-sm">Moon 24-Hr Star/Sub Transitions ({birth.dob})</h3>
             <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 font-bold">
-              Approx Birth Tattva: {tattva.name} (Planet: {tattva.planet}, Gender Bias: {tattva.genderBias})
+              Sunrise {tattva.sunriseStr} • Start: {tattva.weekdayStart} • Tattva: {tattva.name} (YTH Ch.2 Sex: {tattva.genderBias}, Pl: {tattva.planet})
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">

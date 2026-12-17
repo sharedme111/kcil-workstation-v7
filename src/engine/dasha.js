@@ -106,7 +106,7 @@ export function enumerateAntaraWindows(birthUtcMs, moonDeg, startDate, endDate, 
 }
 
 /**
- * Rule 10 Sequential Dasha Screening + D9 Same-Planet Repetition + Markesh Support
+ * Rule 10 Sequential Dasha Screening + D8 Lesson 12 Node Alignment + D9 Same-Planet Repetition + Markesh Support
  */
 export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 40) {
   const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
@@ -115,16 +115,33 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
     const tripleSelf = w.md === w.ad && w.ad === w.pd && (w.md === 'Ra' || w.md === 'Ke');
     const repMDAD = w.md === w.ad;
     const repADPD = w.ad === w.pd;
+
+    // D8 (P2): Lesson 12 Cases 2-4 — Node sub-period in a represented parent planet's period aligns with that parent
+    const adAlignRep = (!tripleSelf && (w.ad === 'Ra' || w.ad === 'Ke') && kc.nodeReps(w.ad).includes(w.md)) ? w.md : null;
+    const pdAlignRep = (!tripleSelf && (w.pd === 'Ra' || w.pd === 'Ke') && kc.nodeReps(w.pd).includes(w.ad))
+      ? w.ad
+      : (!tripleSelf && (w.pd === 'Ra' || w.pd === 'Ke') && kc.nodeReps(w.pd).includes(w.md))
+        ? w.md
+        : null;
+
     const mE = evalPlanetStrict(chart, kc, w.md, ev, { isTripleNodeSelf: tripleSelf, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD });
-    const aE = evalPlanetStrict(chart, kc, w.ad, ev, { isTripleNodeSelf: tripleSelf, requireAllRelevant: repMDAD || repADPD });
-    const pE = evalPlanetStrict(chart, kc, w.pd, ev, { isTripleNodeSelf: tripleSelf, requireAllRelevant: repADPD });
+    const aE = evalPlanetStrict(chart, kc, w.ad, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD });
+    const pE = evalPlanetStrict(chart, kc, w.pd, ev, { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD });
+
     const seqPass = ev.freq === 'rare'
       ? (mE.pass && aE.pass && pE.pass)
       : ev.freq === 'moderate'
         ? (!mE.denied && aE.pass && pE.pass)
         : (!mE.denied && !aE.denied && pE.pass);
     if (seqPass) {
-      out.push({ ...w, mStatus: mE.status, aStatus: aE.status, pStatus: pE.status });
+      out.push({
+        ...w,
+        mStatus: mE.status,
+        aStatus: aE.status,
+        pStatus: pE.status,
+        adAligned: adAlignRep,
+        pdAligned: pdAlignRep,
+      });
     }
     if (out.length >= limit) break;
   }
@@ -132,8 +149,7 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
 }
 
 /**
- * Markesh 4-Criteria Diagnostic (Kalamsa Ch. 13 / Death timing)
- * Checks: (1) Links to 2, 7, 12, 8 or Badhaka; (2) No 5/11 rescue; (3) All 3 node identities qualify; (4) Violent sign involvement.
+ * Markesh 4-Criteria Diagnostic (Kalamsa Ch. 13 / Your True Horoscope Ch. 5)
  */
 export function evaluateMarkeshCriteria(chart, kc, planet, deathEvent) {
   const res = evalPlanetStrict(chart, kc, planet, deathEvent, { markeshAll3: true });

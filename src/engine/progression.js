@@ -1,6 +1,6 @@
-import { DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getMsPerYear, norm360 } from '../ephemeris/constants.js';
+import { DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getLongevityHouseSets, getMsPerYear, norm360 } from '../ephemeris/constants.js';
 import { getBadhakaHouse, getBhavaForDeg, getSubdivisions } from '../ephemeris/cusps.js';
-import { parseDateTimeUTC } from '../ephemeris/swissWasm.js';
+import { parseDateTimeUTC, recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
 
@@ -27,15 +27,20 @@ export function progressLongitude(deg, ageYears) {
   return d;
 }
 
-// G3 (P1): Full Recast Progressed Chart (independent forward Ra/Ke + independent Primary Cusp)
+// G3 (P1): Full True-Placidus Recast Progressed Chart (independent forward Ra/Ke + independent Primary Cusp)
 export function castProgressedChart(natalChart, birth, targetDate, targetTime = '12:00:00', primaryHouse = 7, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
   const { utcMs } = parseDateTimeUTC(targetDate, targetTime, birth.tzName, birth.tzOverride);
   const ageYears = Math.max(0, (utcMs - natalChart.utcMs) / getMsPerYear(yearDays));
   const progAscDeg = progressLongitude(natalChart.cusps[0].deg, ageYears);
   const indepPrimaryDeg = progressLongitude(natalChart.cusps[primaryHouse - 1].deg, ageYears);
 
-  const ascShift = norm360(progAscDeg - natalChart.cusps[0].deg);
-  const pCuspDegs = natalChart.cusps.map((c) => norm360(c.deg + ascShift));
+  // Recast ALL 12 Placidus cusps genuinely from Progressed Ascendant at birth geocentric latitude (no linear shift!)
+  const progAscTrop = norm360(progAscDeg + natalChart.ayan);
+  const recast = recastPlacidusCuspsFromAsc(progAscTrop, natalChart.geoLat, natalChart.eps || 23.4376);
+  const pCuspDegs = recast.cusps.map((cTrop) => norm360(cTrop - natalChart.ayan));
+  pCuspDegs[0] = progAscDeg;
+  pCuspDegs[6] = norm360(progAscDeg + 180);
+
   const cusps = pCuspDegs.map((deg, idx) => ({ cusp: idx + 1, ...getSubdivisions(deg) }));
 
   const planets = {};
@@ -45,7 +50,14 @@ export function castProgressedChart(natalChart, birth, targetDate, targetTime = 
   });
 
   const badhakaHouse = getBadhakaHouse(cusps[0].signIdx);
-  const progChart = { ...natalChart, cusps, planets, badhakaHouse };
+  const progChart = {
+    ...natalChart,
+    cusps,
+    planets,
+    badhakaHouse,
+    houseSystem: recast.houseSystem,
+    recastMethod: 'True Placidus RAMC Recast',
+  };
   const progKc = analyzeKhullarChart(progChart);
 
   return {
@@ -57,6 +69,7 @@ export function castProgressedChart(natalChart, birth, targetDate, targetTime = 
   };
 }
 
+// G3 Strict Destiny Lock: includes MD permission (rare => mdProg.pass; moderate/common => !mdProg.denied) + AD & PD + Asc + Independent Primary
 export function evaluateProgressedLock(natalChart, natalKc, birth, win, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
   if (!win) return null;
   const midDate = new Date((win.startMs + win.endMs) / 2).toISOString().slice(0, 10);
@@ -66,8 +79,10 @@ export function evaluateProgressedLock(natalChart, natalKc, birth, win, ev, year
   const mdProg = evalPlanetStrict(pr.chart, pr.kc, win.md, ev);
   const adProg = evalPlanetStrict(pr.chart, pr.kc, win.ad, ev);
   const pdProg = evalPlanetStrict(pr.chart, pr.kc, win.pd, ev);
-  const indepPriPass = [pr.indepPrimary.stl, pr.indepPrimary.sl, pr.indepPrimary.ssl]
+  const indepPriPass = [pr.indepPrimary.rl, pr.indepPrimary.stl, pr.indepPrimary.sl, pr.indepPrimary.ssl]
     .some((p) => evalPlanetStrict(natalChart, natalKc, p, ev).pass);
+
+  const mdProgOk = ev.freq === 'rare' ? mdProg.pass : !mdProg.denied;
 
   return {
     midDate,
@@ -76,17 +91,42 @@ export function evaluateProgressedLock(natalChart, natalKc, birth, win, ev, year
     mdProg,
     adProg,
     pdProg,
+    mdProgOk,
     indepPriPass,
-    locked: ascNatalPass && adProg.pass && pdProg.pass && indepPriPass,
+    locked: ascNatalPass && mdProgOk && adProg.pass && pdProg.pass && indepPriPass,
   };
 }
 
-export function buildMacroEraMap(natalChart, maxAge = 80, step = 10) {
+// Macro Era Map with optional 2-Condition Death-Era Flag (YTH 5.9: Sign Lord linked to 8 + 12)
+export function buildMacroEraMap(natalChart, maxAge = 80, step = 10, natalKc = null) {
   const eras = [];
+  const lonSets = getLongevityHouseSets(natalChart.cusps[0].signIdx);
+  const deathEv = {
+    primary: 8,
+    supporting: [...lonSets.maraka, 12],
+    negation: lonSets.life.filter((h) => h !== 8),
+    usesBadhaka: false,
+  };
+
   for (let age = 0; age <= maxAge; age += step) {
     const ascDeg = progressLongitude(natalChart.cusps[0].deg, age);
     const sub = getSubdivisions(ascDeg);
-    eras.push({ age, sign: SIGNS[sub.signIdx].short, rl: sub.rl, stl: sub.stl, sl: sub.sl, ssl: sub.ssl });
+    let deathEraWarning = false;
+    if (natalKc) {
+      const a = natalKc.analysis[sub.rl];
+      const allH = new Set([...a.inv, ...a.com, ...a.end]);
+      const links8and12 = allH.has(8) && allH.has(12);
+      deathEraWarning = links8and12 && evalPlanetStrict(natalChart, natalKc, sub.rl, deathEv).pass;
+    }
+    eras.push({
+      age,
+      sign: SIGNS[sub.signIdx].short,
+      rl: sub.rl,
+      stl: sub.stl,
+      sl: sub.sl,
+      ssl: sub.ssl,
+      deathEraWarning,
+    });
   }
   return eras;
 }

@@ -21,7 +21,7 @@ export default function ProgressionTransitTab({
     [chart, birth, targetDate, targetTime, selectedEvent.primary, dashaYearDays]
   );
 
-  const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10), [chart]);
+  const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10, kc), [chart, kc]);
 
   const trData = useMemo(
     () => evaluateTransitDay(chart, kc, birth, targetDate, targetTime, selectedEvent, { ayanMode, dashaYearDays }),
@@ -99,6 +99,7 @@ export default function ProgressionTransitTab({
                   <div className="font-bold">Age {e.age}</div>
                   <div>{e.sign} ({e.rl})</div>
                   <div className="text-indigo-500">{e.stl}-{e.sl}-{e.ssl}</div>
+                  {e.deathEraWarning && <div className="text-[10px] font-bold text-rose-500">8+12 Era</div>}
                 </div>
               ))}
             </div>
@@ -116,12 +117,12 @@ export default function ProgressionTransitTab({
               <StatusBadge status={trData.suLock ? 'PASS' : 'FAIL'} dark={darkMode} />
             </div>
             <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
-              <span><b>Zero Longevity (8th SSL ↔ ETr Mo StL)</b></span>
-              <StatusBadge status={trData.zeroLongevity ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <span><b>Zero Longevity (3-Gate App.A: Mo:{trData.zeroLonDetails?.moonMatch ? '✓' : '✗'} Asc:{trData.zeroLonDetails?.ascMatch ? '✓' : '✗'} Per:{trData.zeroLonDetails?.periodLordsMatch ? '✓' : '✗'})</b></span>
+              <StatusBadge status={trData.zeroLonDetails?.fullTriggered ? 'DENIED' : (trData.zeroLongevity ? 'OBSTRUCTED' : 'PASS')} dark={darkMode} />
             </div>
             <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
-              <span><b>Nadi Link ({trData.nadi.planet} StL {trData.nadi.trStarLord})</b></span>
-              <StatusBadge status={trData.nadi.linksAscSSL || trData.nadi.linksMoonStL ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <span><b>Nadi SSL-Arc ({trData.nadi.sameSslArcHits?.length || 0} exact) • {trData.excP} Excite</b></span>
+              <StatusBadge status={trData.nadi.hasSameSslArc || trData.excitationPass ? 'PASS' : 'FAIL'} dark={darkMode} />
             </div>
           </div>
 

@@ -1,14 +1,15 @@
-import { DEFAULT_DASHA_YEAR_DAYS } from '../ephemeris/constants.js';
+import { DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
 import { computeDashaAt } from './dasha.js';
 
-// D5 + G2 (P1): Strict Lesson 11 Transit AND-Cascade (Sign -> Star -> Sub -> SSL)
+// D5 + G2 (P1): Strict Lesson 11 Transit AND-Cascade (Sign -> Star -> Sub -> SSL) + Primary SSL Excitation
 export function evalTransitPlanetL11(natalChart, natalKc, trChart, pCode, ev) {
   const tp = trChart.planets[pCode];
   const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, natalChart.badhakaHouse])) : ev.supporting;
   const relPos = new Set([ev.primary, ...supporting]);
+  const priSSL = natalChart.cusps[ev.primary - 1].ssl;
 
   const qualifies = (lord, level) => {
     if (evalPlanetStrict(natalChart, natalKc, lord, ev).pass) return true;
@@ -21,26 +22,96 @@ export function evalTransitPlanetL11(natalChart, natalKc, trChart, pCode, ev) {
   const stlPass = qualifies(tp.stl, 'star');
   const slPass = qualifies(tp.sl, 'sub');
   const sslPass = qualifies(tp.ssl, 'ssl');
-  const gatePass = rlPass && stlPass && slPass && sslPass;
   const gate3 = rlPass && stlPass && slPass;
-  return { pCode, tp, rlPass, stlPass, slPass, sslPass, gate3, gatePass };
+  const gatePass = rlPass && stlPass && slPass && sslPass;
+
+  // G2 Excitation: Transit planet's Sign/Star/Sub/SSL excites Primary Cusp SSL while Sign Gate passes
+  const excitationLinked = [tp.rl, tp.stl, tp.sl, tp.ssl].some((l) => natalKc.areRelated(l, priSSL));
+  const excitationPass = rlPass && excitationLinked;
+
+  return { pCode, tp, rlPass, stlPass, slPass, sslPass, gate3, gatePass, excitationPass };
 }
 
-export function evaluateZeroLongevity(natalChart, natalKc, trChart) {
+// Phase 2 Full Zero-Longevity Validation (Key to Learn Appendix A — 3 Gates):
+// Gate 1: Death-day Moon Star Lord related to Natal 8th SSL (or Asc SSL)
+// Gate 2: Event Ascendant co-ruled by natal 8th/Asc co-rulers
+// Gate 3: Active period lords (MD/AD/PD) linked to 1, 8, 2, 7, or Badhaka
+export function evaluateZeroLongevity(natalChart, natalKc, trChart, activeDasha = null) {
   const eighthSSL = natalChart.cusps[7].ssl;
+  const ascSSL = natalChart.cusps[0].ssl;
+  const trMoonStL = trChart.planets.Mo.stl;
+  const trAsc = trChart.cusps[0];
+  const trAscSSL = trAsc.ssl;
+
+  // Gate 1: Moon Star Lord <-> 8th SSL
+  const moonMatch = natalKc.areRelated(eighthSSL, trMoonStL);
+
+  // Gate 2: Event Ascendant co-rulers match natal Asc / 8th co-rulers
+  const natalKeyRulers = new Set([
+    natalChart.cusps[0].rl, natalChart.cusps[0].stl, natalChart.cusps[0].sl, ascSSL,
+    natalChart.cusps[7].rl, natalChart.cusps[7].stl, natalChart.cusps[7].sl, eighthSSL,
+  ]);
+  const evAscCoRulers = [trAsc.rl, trAsc.stl, trAsc.sl, trAsc.ssl];
+  const ascMatch = evAscCoRulers.filter((r) => natalKeyRulers.has(r)).length >= 2
+    || natalKc.areRelated(trAscSSL, eighthSSL)
+    || natalKc.areRelated(trAscSSL, ascSSL);
+
+  // Gate 3: Active period lords (MD, AD, PD) linked to 1, 8, 2, 7, or Badhaka
+  const zlHouses = new Set([1, 8, 2, 7, natalChart.badhakaHouse]);
+  let periodLordsMatch = false;
+  let periodLordsChecked = [];
+  if (activeDasha) {
+    const lords = [activeDasha.MD, activeDasha.AD, activeDasha.PD].filter(Boolean);
+    periodLordsChecked = lords.map((l) => {
+      const a = natalKc.analysis[l];
+      const allH = new Set([...(a?.inv || []), ...(a?.com || []), ...(a?.end || [])]);
+      const hits = Array.from(allH).filter((h) => zlHouses.has(h));
+      return { lord: l, hits, ok: hits.length >= 2 };
+    });
+    periodLordsMatch = periodLordsChecked.length > 0 && periodLordsChecked.every((x) => x.ok);
+  }
+
   return {
     eighthSSL,
-    trMoonStL: trChart.planets.Mo.stl,
-    triggered: natalKc.areRelated(eighthSSL, trChart.planets.Mo.stl),
+    trMoonStL,
+    trAscSSL,
+    moonMatch,
+    ascMatch,
+    periodLordsMatch,
+    periodLordsChecked,
+    triggered: moonMatch,
+    fullTriggered: moonMatch && ascMatch && (activeDasha ? periodLordsMatch : true),
   };
+}
+
+// Kalamsa Ch. 13 Nadi Dispositor Conjunction: exact same Sign-Star-Sub-SSL arc between transiting & natal planets
+export function evaluateNadiConjunctions(natalChart, trChart) {
+  const hits = [];
+  for (const tpCode of PLANET_ORDER) {
+    const tp = trChart.planets[tpCode];
+    for (const npCode of PLANET_ORDER) {
+      const np = natalChart.planets[npCode];
+      if (tp.rl === np.rl && tp.stl === np.stl && tp.sl === np.sl && tp.ssl === np.ssl) {
+        hits.push({
+          transitPlanet: tpCode,
+          natalPlanet: npCode,
+          arc: `${tp.sign.slice(0, 3)} (${tp.rl}-${tp.stl}-${tp.sl}-${tp.ssl})`,
+        });
+      }
+    }
+  }
+  return hits;
 }
 
 export function evaluateNadiLink(natalChart, natalKc, trChart, pCode = 'Ju') {
   const tp = trChart.planets[pCode];
+  const sameSslArcHits = evaluateNadiConjunctions(natalChart, trChart);
   return {
     planet: pCode,
     trSignLord: tp.rl,
     trStarLord: tp.stl,
+    sameSslArcHits,
+    hasSameSslArc: sameSslArcHits.length > 0,
     linksAscSSL: natalKc.areRelated(tp.stl, natalChart.cusps[0].ssl),
     linksMoonStL: natalKc.areRelated(tp.stl, natalChart.planets.Mo.stl),
   };
@@ -54,14 +125,28 @@ export function evaluateTransitDay(natalChart, natalKc, birth, dateStr, timeStr,
   const excP = ev.inauspicious ? 'Sa' : 'Ju';
   const trRows = Array.from(new Set([da.MD, da.AD, da.PD, da.SD, da.PrD, 'Ju', 'Sa', 'Su', 'Mo']))
     .map((p) => evalTransitPlanetL11(natalChart, natalKc, tr, p, ev));
+  const excRow = trRows.find((r) => r.pCode === excP);
   const moLock = natalKc.areRelated(tr.planets.Mo.stl, priSSL) && evalPlanetStrict(natalChart, natalKc, tr.planets.Mo.stl, ev).pass;
   const suLock = natalKc.areRelated(tr.planets.Su.sl, priSSL) && evalPlanetStrict(natalChart, natalKc, tr.planets.Su.sl, ev).pass;
-  const zeroLongevity = evaluateZeroLongevity(natalChart, natalKc, tr).triggered;
+  const zeroLon = evaluateZeroLongevity(natalChart, natalKc, tr, da);
   const nadi = evaluateNadiLink(natalChart, natalKc, tr, excP);
 
-  return { tr, da, priSSL, excP, trRows, moLock, suLock, zeroLongevity, nadi };
+  return {
+    tr,
+    da,
+    priSSL,
+    excP,
+    excitationPass: Boolean(excRow?.excitationPass),
+    trRows,
+    moLock,
+    suLock,
+    zeroLongevity: zeroLon.triggered,
+    zeroLonDetails: zeroLon,
+    nadi,
+  };
 }
 
+// D5 + G2 Strict Stage 5 Day Scanner & Stage 6 24-Hr Lagna Scanner
 export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) {
   if (!win) return { hits: [], lagnaHits: [] };
   const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS } = opts;
@@ -69,7 +154,8 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
   const priStar = natalChart.planets[priSSL].stl;
   const excP = ev.inauspicious ? 'Sa' : 'Ju';
   const span = Math.min(90, Math.max(1, Math.ceil((win.endMs - win.startMs) / 86400000)));
-  const hits = [];
+  const strictHits = [];
+  const relaxedHits = [];
 
   for (let d = 0; d <= span; d++) {
     const ms = win.startMs + d * 86400000;
@@ -83,12 +169,29 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
       && evalPlanetStrict(natalChart, natalKc, tr.planets.Mo.stl, ev).pass;
     const suLock = (natalKc.areRelated(tr.planets.Su.sl, priSSL) || natalKc.areRelated(tr.planets.Su.sl, priStar))
       && evalPlanetStrict(natalChart, natalKc, tr.planets.Su.sl, ev).pass;
-    if (excL11.gate3 && (adL11.gate3 || pdL11.gate3) && moLock && suLock) {
-      hits.push({ date: dateStr, sd: da.SD, prd: da.PrD, excP, exc4: excL11.gatePass, moStL: tr.planets.Mo.stl, suSL: tr.planets.Su.sl });
-      if (hits.length >= 15) break;
+
+    if (moLock && suLock) {
+      const row = {
+        date: dateStr,
+        sd: da.SD,
+        prd: da.PrD,
+        excP,
+        exc4: excL11.gatePass,
+        excitationPass: excL11.excitationPass,
+        dashaPass4: adL11.gatePass && pdL11.gatePass,
+        moStL: tr.planets.Mo.stl,
+        suSL: tr.planets.Su.sl,
+      };
+      if (excL11.gatePass && excL11.excitationPass && (adL11.gatePass || pdL11.gatePass)) {
+        strictHits.push({ ...row, tier: 'STRICT_4/4' });
+        if (strictHits.length >= 15) break;
+      } else if (excL11.gate3 && excL11.excitationPass && (adL11.gate3 || pdL11.gate3)) {
+        relaxedHits.push({ ...row, tier: 'CASCADE_3/4' });
+      }
     }
   }
 
+  const hits = strictHits.length > 0 ? strictHits : relaxedHits.slice(0, 15);
   const sweepDate = hits[0]?.date || win.startStr;
   const lagnaHits = sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts);
   return { hits, lagnaHits };
@@ -102,13 +205,23 @@ export function sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts 
     const mm = String(mins % 60).padStart(2, '0');
     const tStr = `${hh}:${mm}:00`;
     const tr = castChart({ ...birth, dob: sweepDate, tob: tStr }, { ayanMode, rotateHouse: 1 });
+    const trKc = analyzeKhullarChart(tr);
     const asc = tr.cusps[0];
     const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, tr.utcMs, dashaYearDays);
     const natalOk = evalPlanetStrict(natalChart, natalKc, asc.ssl, ev).pass;
+    const transitOk = evalPlanetStrict(tr, trKc, asc.ssl, ev).pass;
     const moRel = natalKc.areRelated(asc.ssl, tr.planets.Mo.stl);
     if (natalOk && moRel) {
-      lagnaHits.push({ date: sweepDate, time: tStr, ascSign: asc.sign, ssl: asc.ssl, prana: da.PrD });
+      lagnaHits.push({
+        date: sweepDate,
+        time: tStr,
+        ascSign: asc.sign,
+        ssl: asc.ssl,
+        prana: da.PrD,
+        transitOk,
+        exactMatch: natalOk && transitOk && moRel,
+      });
     }
   }
-  return lagnaHits.slice(0, 16);
+  return lagnaHits.sort((a, b) => Number(b.exactMatch) - Number(a.exactMatch)).slice(0, 16);
 }

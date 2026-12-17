@@ -52,11 +52,11 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
         const hasAllRel = Array.from(relPos).every((h) => allH.has(h));
         const repFail = Boolean(opts.requireAllRelevant) && necessary && !hasAllRel;
 
-        // D2 (P0): Strict Essential SSL Condition
+        // D2 (P0): Strict Essential SSL Condition (Key to Learn L14 Note 2)
         const endPureNeg = endNeg.length > 0 && endPos.length === 0;
         const essential = endPos.length > 0 && !endPureNeg;
 
-        // D3 (P0): Strict Linkage-Based Denial (no physical occupancy denial)
+        // D3 (P0): Strict Linkage-Based Denial (Kalamsa Ch. 10 / L8 — no physical occupancy denial)
         const linkageDenied = (invPos.length === 0 && comPos.length === 0 && comNeg.length > 0)
           || (comPos.length === 0 && comNeg.length > 0)
           || endPureNeg;
@@ -116,7 +116,13 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
 export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
   const ids = kc.analysis[planet].identities;
   let activeIds = ids;
-  if ((planet === 'Ra' || planet === 'Ke') && opts.isTripleNodeSelf) activeIds = [planet];
+  // D8 (P2): Lesson 12 Cases 2-4 — Node running in the period of a represented planet aligns with that representative
+  if ((planet === 'Ra' || planet === 'Ke') && opts.isTripleNodeSelf) {
+    activeIds = [planet];
+  } else if ((planet === 'Ra' || planet === 'Ke') && opts.alignWithRep && ids.includes(opts.alignWithRep)) {
+    activeIds = [opts.alignWithRep];
+  }
+
   const profiles = activeIds.map((idp) => evalIdentityStrict(chart, kc, idp, ev, opts));
 
   const anyDirect = profiles.some((p) => p.status === 'DIRECT');
@@ -141,21 +147,46 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
     status,
     pass: status === 'DIRECT' || status === 'INDIRECT' || status === 'OBSTRUCTED',
     denied: status === 'DENIED',
+    alignedRep: (planet === 'Ra' || planet === 'Ke') && opts.alignWithRep && ids.includes(opts.alignWithRep) ? opts.alignWithRep : null,
     profiles,
   };
 }
 
+// Stage 1: Natal Promise Gate + D7 Bracketed Cusp Enforcement (Appendix B Note)
 export function evaluateNatalPromise(chart, kc, ev) {
   const ascSSL = chart.cusps[0].ssl;
   const priSSL = chart.cusps[ev.primary - 1].ssl;
   const ascEval = evalPlanetStrict(chart, kc, ascSSL, ev);
   const priEval = evalPlanetStrict(chart, kc, priSSL, ev, { isPrimaryCuspSSL: true });
+
+  // D7 Fix: Evaluate bracketed cusps (which Appendix B states play a significant role alongside the Primary cusp)
+  const bracketedCusps = (ev.bracketed || []).filter((h) => h >= 1 && h <= 12 && h !== ev.primary);
+  const bracketedEval = bracketedCusps.map((h) => {
+    const ssl = chart.cusps[h - 1].ssl;
+    const res = evalPlanetStrict(chart, kc, ssl, ev);
+    return { cusp: h, ssl, status: res.status, pass: res.pass, denied: res.denied };
+  });
+  const anyBracketedDenied = bracketedEval.some((b) => b.denied);
+  const allBracketedPass = bracketedEval.length === 0 || bracketedEval.every((b) => b.pass);
+
   let overall = 'FAIL';
   if (priEval.denied || ascEval.denied) overall = 'DENIED';
   else if (priEval.status === 'CONTRADICTORY_NODE') overall = 'CONTRADICTORY_NODE';
-  else if (priEval.pass && ascEval.pass) overall = priEval.status;
-  else if (priEval.pass) overall = 'OBSTRUCTED';
-  return { ascSSL, priSSL, ascEval, priEval, overall };
+  else if (priEval.pass && ascEval.pass) {
+    overall = anyBracketedDenied ? 'OBSTRUCTED' : priEval.status;
+  } else if (priEval.pass) {
+    overall = 'OBSTRUCTED';
+  }
+
+  return {
+    ascSSL,
+    priSSL,
+    ascEval,
+    priEval,
+    bracketedEval,
+    allBracketedPass,
+    overall,
+  };
 }
 
 export function buildRelativeStrengthMatrix(chart, kc, ev) {
@@ -194,3 +225,5 @@ export function evaluateAll66Matrix(chart, kc) {
     return { ev, priSSL, status: res.status, pass: res.pass };
   });
 }
+
+export const evaluateAllAppendixBMatrix = evaluateAll66Matrix;

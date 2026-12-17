@@ -399,6 +399,7 @@ export default function App() {
         {activeWorkspace === 'natal' && (
           <NatalDomainsTab
             chart={chart}
+            dashaYearDays={dashaYearDays}
             kc={kc}
             selectedEvent={selectedEvent}
             natalSub={natalSub}
@@ -461,6 +462,7 @@ export default function App() {
             chart={chart}
             kc={kc}
             ayanMode={ayanMode}
+            dashaYearDays={dashaYearDays}
             selectedEvent={selectedEvent}
             mthSub={mthSub}
             setMthSub={setMthSub}

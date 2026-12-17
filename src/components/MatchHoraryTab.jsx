@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { BOOK_REFERENCE_CHARTS, toSignDMS } from '../ephemeris/constants.js';
+import { BOOK_REFERENCE_CHARTS, DEFAULT_DASHA_YEAR_DAYS, toSignDMS } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { GUIDE_BANNERS } from '../data/guidance.js';
@@ -8,7 +8,7 @@ import { HORARY_2193, castHoraryChart, compareTwins, evaluateSevenStepMatch } fr
 import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function MatchHoraryTab({
-  birth, chart, kc, ayanMode, selectedEvent,
+  birth, chart, kc, ayanMode, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, selectedEvent,
   mthSub, setMthSub,
   partnerBirth, setPartnerBirth,
   horaryMode, setHoraryMode, horaryNum, setHoraryNum, rpNow,
@@ -21,10 +21,15 @@ export default function MatchHoraryTab({
 
   const matchRes = useMemo(() => {
     const marEv = APPENDIX_B_EVENTS.find((e) => e.id === 'h7_marriage') || selectedEvent;
-    return evaluateSevenStepMatch(chart, kc, partnerChart, partnerKc, marEv);
-  }, [chart, kc, partnerChart, partnerKc, selectedEvent]);
+    return evaluateSevenStepMatch(chart, kc, partnerChart, partnerKc, marEv, {
+      genderA: birth.gender || 'M',
+      genderB: partnerBirth.gender || 'F',
+      dashaYearDays,
+      refDate: rpNow,
+    });
+  }, [chart, kc, partnerChart, partnerKc, selectedEvent, birth.gender, partnerBirth.gender, dashaYearDays, rpNow]);
 
-  const twinsRes = useMemo(() => compareTwins(chart, partnerChart), [chart, partnerChart]);
+  const twinsRes = useMemo(() => compareTwins(chart, partnerChart, kc, partnerKc), [chart, partnerChart, kc, partnerKc]);
 
   const horaryData = useMemo(
     () => castHoraryChart(birth, rpNow, horaryMode, horaryNum, selectedEvent, ayanMode),
@@ -46,7 +51,7 @@ export default function MatchHoraryTab({
       {mthSub === 'match' && (
         <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-extrabold text-sm">7-Step Horoscope Matchmaking (Kalamsa Ch. 10)</h3>
+            <h3 className="font-extrabold text-sm">7-Step Horoscope Matchmaking (Kalamsa Ch. 10 — {matchRes.passedCount}/7 Pass)</h3>
             <select
               value=""
               onChange={(e) => {
@@ -55,17 +60,44 @@ export default function MatchHoraryTab({
               }}
               className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}
             >
-              <option value="">Load Partner Preset ({partnerBirth.name})...</option>
+              <option value="">Load Partner Preset ({partnerBirth.name}, {partnerBirth.gender})...</option>
               {BOOK_REFERENCE_CHARTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 1 — RP / Asc↔Moon Link:</b> <StatusBadge status={matchRes.step1 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 2 — {birth.name} 7th Promise:</b> <StatusBadge status={matchRes.aMar.status} dark={darkMode} /></div>
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 2 — {partnerBirth.name} 7th Promise:</b> <StatusBadge status={matchRes.bMar.status} dark={darkMode} /></div>
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 4 — Venus SSL ↔ Moon StL:</b> <StatusBadge status={matchRes.step4 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 5 — Progeny (5th Sub):</b> <StatusBadge status={matchRes.step5 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
-            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 7 — Overall Compatibility:</b> <StatusBadge status={matchRes.step7 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 1 — All 4 RPs Cross-Link:</b> <StatusBadge status={matchRes.step1 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}>
+              <b>Step 2 — Individual 7th Promise:</b>{' '}
+              <StatusBadge status={matchRes.aMar.status} dark={darkMode} /> / <StatusBadge status={matchRes.bMar.status} dark={darkMode} />
+            </div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}><b>Step 3 — Mutual 7th SSL Link (D4):</b> <StatusBadge status={matchRes.step3 ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}>
+              <b>Step 4 — Divorce Guard (H7):</b> <StatusBadge status={matchRes.step4 ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <div className={`text-[10px] mt-1 ${mutedCls}`}>A:{matchRes.aDiv.status} • B:{matchRes.bDiv.status}</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}>
+              <b>Step 5 — Progeny (D14: A=H{matchRes.progenyCuspA}, B=H{matchRes.progenyCuspB}):</b> <StatusBadge status={matchRes.step5 ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <div className={`text-[10px] mt-1 ${mutedCls}`}>A:{matchRes.aProg.status} • B:{matchRes.bProg.status}</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}>
+              <b>Step 6 — Partner Longevity (p.328):</b> <StatusBadge status={matchRes.step6 ? 'PASS' : 'FAIL'} dark={darkMode} />
+              <div className={`text-[10px] mt-1 ${mutedCls}`}>Life A:{matchRes.aLife.status} • B:{matchRes.bLife.status}</div>
+            </div>
+          </div>
+          <div className={`p-3 rounded-xl border space-y-1.5 ${subCardCls}`}>
+            <div className="flex items-center justify-between">
+              <b>Step 7 — 5-Yr Synchronized Marriage MD–AD–PD Overlaps ({matchRes.overlaps.length})</b>
+              <StatusBadge status={matchRes.step7 ? 'PASS' : 'FAIL'} dark={darkMode} />
+            </div>
+            {matchRes.overlaps.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                {matchRes.overlaps.map((o, i) => (
+                  <span key={i} className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20">
+                    {o.startStr}→{o.endStr} (A:{o.dashaA} | B:{o.dashaB})
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -75,14 +107,17 @@ export default function MatchHoraryTab({
           <h3 className="font-extrabold text-sm">Side-by-Side Twins Verifier (Your True Horoscope Ch. 6)</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
-              <b>Twin 1 ({birth.name}):</b> Asc SSL = <b>{twinsRes.twin1.ascSSL}</b> • 3rd SSL = <b>{twinsRes.twin1.thirdSSL}</b> • Moon StL = <b>{twinsRes.twin1.moonStL}</b>
+              <b>Twin 1 ({birth.name}):</b> Asc SSL/Suk = <b>{twinsRes.twin1.ascSSL}/{twinsRes.twin1.ascSuk}</b> • 3rd SSL = <b>{twinsRes.twin1.thirdSSL}</b> • Moon StL = <b>{twinsRes.twin1.moonStL}</b>
             </div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
-              <b>Twin 2 ({partnerBirth.name}):</b> Asc SSL = <b>{twinsRes.twin2.ascSSL}</b> • 11th SSL = <b>{twinsRes.twin2.eleventhSSL}</b> • Moon StL = <b>{twinsRes.twin2.moonStL}</b>
+              <b>Twin 2 ({partnerBirth.name}):</b> Asc SSL/Suk = <b>{twinsRes.twin2.ascSSL}/{twinsRes.twin2.ascSuk}</b> • 11th SSL = <b>{twinsRes.twin2.eleventhSSL}</b> • Moon StL = <b>{twinsRes.twin2.moonStL}</b>
             </div>
           </div>
-          <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
-            <b>Distinct Ascendant SSLs:</b> <StatusBadge status={twinsRes.distinctAscSSL ? 'PASS' : 'FAIL'} dark={darkMode} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>Common Moon Star</span><StatusBadge status={twinsRes.commonMoonStar ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>Distinct Asc SSL/Suk</span><StatusBadge status={twinsRes.distinctAscSSL || twinsRes.distinctAscSuk ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>3rd/11th ↔ Co-Twin Asc</span><StatusBadge status={twinsRes.siblingCuspLinked ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+            <div className={`p-2.5 rounded-xl border flex justify-between ${subCardCls}`}><span>Diverging Cusps</span><b>{twinsRes.cuspDiffs.length}/12</b></div>
           </div>
         </div>
       )}
@@ -97,7 +132,7 @@ export default function MatchHoraryTab({
             {horaryMode === 'number' && (
               <input type="number" min={1} max={2193} value={horaryNum} onChange={(e) => setHoraryNum(Number(e.target.value))} className={`w-28 px-3 py-1.5 rounded-xl border font-mono font-bold ${inputCls}`} />
             )}
-            <span className={mutedCls}>Total Arcs Built: <b>{HORARY_2193.length}</b> (2187 + 6 sign splits)</span>
+            <span className={mutedCls}>Total Arcs: <b>{HORARY_2193.length}</b> (2187 + 6 sign splits) • Recast: <b>{horaryData.hChart.recastMethod || horaryData.hChart.houseSystem}</b></span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
@@ -105,8 +140,11 @@ export default function MatchHoraryTab({
               <div className="font-mono mt-1">{toSignDMS(horaryData.hChart.cusps[0].deg)} ({horaryData.hChart.cusps[0].rl}-{horaryData.hChart.cusps[0].stl}-{horaryData.hChart.cusps[0].sl}-{horaryData.hChart.cusps[0].ssl})</div>
             </div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
-              <div className="font-bold">11th Cusp Fulfillment Gate (SSL: {horaryData.c11SSL})</div>
-              <div className="mt-1"><StatusBadge status={horaryData.c11Eval.status} dark={darkMode} /></div>
+              <div className="font-bold">11th Cusp Gate (SSL: {horaryData.c11SSL}) • Pri H{selectedEvent.primary} ({horaryData.priSSL})</div>
+              <div className="mt-1 flex items-center gap-1.5">
+                <StatusBadge status={horaryData.c11Eval.status} dark={darkMode} />
+                <StatusBadge status={horaryData.priEval.status} dark={darkMode} />
+              </div>
             </div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
               <div className="font-bold">Child Gender Check (5th SSL)</div>

@@ -1,28 +1,57 @@
-import React, { useMemo } from 'react';
-import { PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
+import React, { useMemo, useState } from 'react';
+import { DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
+import { APPENDIX_B_META } from '../data/appendixB.js';
 import { GUIDE_BANNERS } from '../data/guidance.js';
-import { buildRelativeStrengthMatrix, evaluateAll66Matrix, evaluateDomainGroups } from '../engine/promise.js';
+import { buildRelativeStrengthMatrix, evaluateAllAppendixBMatrix, evaluateDomainGroups } from '../engine/promise.js';
+import {
+  buildGoldenRule6Matrix, evaluateDiseaseDiagnostics, evaluateLongevityAndDeath,
+  evaluateRaidRuleD15, evaluateServiceMatters,
+} from '../engine/domains.js';
 import { NorthIndianChartSVG, SouthIndianChartSVG } from './ChartsSvg.jsx';
 import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function NatalDomainsTab({
-  chart, kc, selectedEvent,
+  chart, kc, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, selectedEvent,
   natalSub, setNatalSub,
   chartStyle, setChartStyle,
   expandedNodes, setExpandedNodes,
   guideMode, darkMode,
 }) {
-  const { cardCls, subCardCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const [matrixQuery, setMatrixQuery] = useState('');
+  const [matrixHouse, setMatrixHouse] = useState('ALL');
+
   const strengthRows = useMemo(() => buildRelativeStrengthMatrix(chart, kc, selectedEvent), [chart, kc, selectedEvent]);
   const domainGroups = useMemo(() => evaluateDomainGroups(chart, kc), [chart, kc]);
-  const all66 = useMemo(() => evaluateAll66Matrix(chart, kc), [chart, kc]);
+  const allAppendixB = useMemo(() => evaluateAllAppendixBMatrix(chart, kc), [chart, kc]);
+
+  // Phase 2 lazy domain computations
+  const rule6Rows = useMemo(() => (natalSub === 'rule6' ? buildGoldenRule6Matrix(chart, kc) : []), [natalSub, chart, kc]);
+  const longevityData = useMemo(() => (natalSub === 'domains' ? evaluateLongevityAndDeath(chart, kc, dashaYearDays) : null), [natalSub, chart, kc, dashaYearDays]);
+  const diseaseData = useMemo(() => (natalSub === 'domains' ? evaluateDiseaseDiagnostics(chart, kc) : null), [natalSub, chart, kc]);
+  const serviceRows = useMemo(() => (natalSub === 'domains' ? evaluateServiceMatters(chart, kc) : []), [natalSub, chart, kc]);
+  const raidData = useMemo(() => (natalSub === 'domains' ? evaluateRaidRuleD15(chart, kc) : null), [natalSub, chart, kc]);
+
+  const filteredMatrix = useMemo(() => {
+    const q = matrixQuery.trim().toLowerCase();
+    return allAppendixB.filter(({ ev }) => {
+      if (matrixHouse !== 'ALL' && ev.house !== Number(matrixHouse)) return false;
+      if (q && !ev.name.toLowerCase().includes(q) && !`h${ev.house}`.includes(q)) return false;
+      return true;
+    });
+  }, [allAppendixB, matrixQuery, matrixHouse]);
 
   return (
     <div className="space-y-4 text-xs">
-      {guideMode && <GuideBanner darkMode={darkMode} title="Natal & Domains">{GUIDE_BANNERS.natal}</GuideBanner>}
+      {guideMode && <GuideBanner darkMode={darkMode} title="Natal & Phase 2 Domains">{GUIDE_BANNERS.natal}</GuideBanner>}
 
       <div className="flex flex-wrap gap-1.5 font-bold">
-        {[['chart', 'Natal Chart & Interlinks'], ['matrix', 'All-66 Selected Queries Matrix'], ['domains', '6 Domain Diagnostics']].map(([id, lbl]) => (
+        {[
+          ['chart', 'Natal Chart & Interlinks'],
+          ['rule6', 'Golden Rule 6 (12×12 Matrix)'],
+          ['matrix', `All-${allAppendixB.length} Appendix B Matrix`],
+          ['domains', 'Domains, Longevity, Disease & Service'],
+        ].map(([id, lbl]) => (
           <button key={id} type="button" onClick={() => setNatalSub(id)} className={`px-3 py-1.5 rounded-xl border ${natalSub === id ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
             {lbl}
           </button>
@@ -90,7 +119,9 @@ export default function NatalDomainsTab({
                             <button type="button" onClick={() => setExpandedNodes((m) => ({ ...m, [p]: !m[p] }))} className="text-indigo-500 hover:underline">
                               {p} {expandedNodes[p] ? '▾' : '▸'} (3)
                             </button>
-                          ) : p}
+                          ) : (
+                            <span>{p}{pd.isRetrograde ? ' (R)' : ''}</span>
+                          )}
                         </td>
                         <td>{toSignDMS(pd.deg)}</td>
                         <td>H{pd.bhava}</td>
@@ -132,15 +163,89 @@ export default function NatalDomainsTab({
         </div>
       )}
 
+      {natalSub === 'rule6' && (
+        <div className={`rounded-2xl border p-4 space-y-3 overflow-x-auto ${cardCls}`}>
+          <div>
+            <h3 className="font-extrabold text-sm">Golden Rule 6 Dynamic 12×12 Cuspal Interlink Matrix (Key to Learn Lesson 8)</h3>
+            <p className={`text-[11px] mt-0.5 ${mutedCls}`}>
+              Relative to any cusp X: <b>Favourable = 1, 3, 5, 9, 11</b> (green) • <b>Neutral = 2, 6, 10</b> (slate) • <b>Unfavourable = 4, 7, 8, 12</b> (rose). Bold tags mark active Inv/Com/End hits of cusp X’s SSL.
+            </p>
+          </div>
+          <table className="w-full text-left border-collapse font-mono text-[11px]">
+            <thead>
+              <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                <th className="py-1.5 pr-2">Cusp</th>
+                <th className="pr-2">SSL</th>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <th key={i} className="text-center px-1">H{i + 1}</th>
+                ))}
+                <th className="pl-2">Rule 6 Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rule6Rows.map((row) => (
+                <tr key={row.cusp} className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                  <td className="py-1.5 pr-2 font-bold">C{row.cusp}</td>
+                  <td className="pr-2 font-bold text-indigo-500">{row.ssl}{row.hasPS ? '*' : ''}</td>
+                  {row.cells.map((cell) => {
+                    const bg = !cell.active
+                      ? 'opacity-30'
+                      : cell.polarity === 'FAV'
+                        ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-bold'
+                        : cell.polarity === 'ADV'
+                          ? 'bg-rose-500/20 text-rose-600 dark:text-rose-300 font-bold'
+                          : 'bg-slate-500/15 font-semibold';
+                    const mark = cell.active
+                      ? `${cell.activeInInv ? 'I' : ''}${cell.activeInCom ? 'C' : ''}${cell.activeInEnd ? 'E' : ''}`
+                      : '·';
+                    return (
+                      <td
+                        key={cell.targetHouse}
+                        title={`C${row.cusp} → H${cell.targetHouse} (${cell.dist}th from C${row.cusp}: ${cell.polarity})`}
+                        className={`text-center px-1 py-1 rounded ${bg}`}
+                      >
+                        {mark}
+                      </td>
+                    );
+                  })}
+                  <td className="pl-2"><StatusBadge status={row.verdict} dark={darkMode} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {natalSub === 'matrix' && (
         <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-          <h3 className="font-extrabold text-sm">All-66 Selected Queries from Appendix B (~110 in book) — Derived Adverse Cusps</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {all66.map(({ ev, status }) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-extrabold text-sm">{APPENDIX_B_META.title}</h3>
+              <p className={`text-[11px] ${mutedCls}`}>{APPENDIX_B_META.adverseNote} • {APPENDIX_B_META.freqNote}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={matrixQuery}
+                onChange={(e) => setMatrixQuery(e.target.value)}
+                placeholder="Search 115 queries..."
+                className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}
+              />
+              <select value={matrixHouse} onChange={(e) => setMatrixHouse(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}>
+                <option value="ALL">All 12 Houses ({allAppendixB.length})</option>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                  <option key={h} value={String(h)}>House {h}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[65vh] overflow-y-auto">
+            {filteredMatrix.map(({ ev, status }) => (
               <div key={ev.id} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${subCardCls}`}>
                 <div>
                   <div className="font-bold">H{ev.house}: {ev.name}</div>
-                  <div className={`text-[10px] ${mutedCls}`}>Pri:{ev.primary} | Sup:[{ev.supporting.join(',')}] | Adverse:[{ev.negation.join(',')}]</div>
+                  <div className={`text-[10px] ${mutedCls}`}>
+                    Pri:{ev.primary} | Sup:[{ev.supporting.join(',')}] {ev.bracketed?.length ? `| Brk:[${ev.bracketed.join(',')}]` : ''} | Adv:[{ev.negation.join(',')}]
+                  </div>
                 </div>
                 <StatusBadge status={status} dark={darkMode} />
               </div>
@@ -150,18 +255,103 @@ export default function NatalDomainsTab({
       )}
 
       {natalSub === 'domains' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {domainGroups.map((grp) => (
-            <div key={grp.title} className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
-              <h3 className="font-extrabold text-sm">{grp.title}</h3>
-              {grp.items.map(({ ev, priSSL, status }) => (
-                <div key={ev.id} className={`p-2 rounded-xl border flex items-center justify-between ${subCardCls}`}>
-                  <span>{ev.name} (C{ev.primary} SSL: <b>{priSSL}</b>)</span>
-                  <StatusBadge status={status} dark={darkMode} />
+        <div className="space-y-4">
+          {/* Phase 2 Row 1: 3-Tier Longevity + Infant Mortality + Death Mode/Place & D15 Raid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {longevityData && (
+              <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-extrabold text-sm">3-Tier Longevity, Infant Mortality &amp; Death Tables (Kalamsa Ch. 3 &amp; 6)</h3>
+                  <StatusBadge status={longevityData.tierStatus} dark={darkMode} />
+                </div>
+                <div className={`p-2.5 rounded-xl border space-y-1 ${subCardCls}`}>
+                  <div><b>Classified Lifespan Tier:</b> <span className="font-extrabold text-indigo-500">{longevityData.tier}</span></div>
+                  <div><b>Asc Modality:</b> {longevityData.modality} • <b>Badhaka:</b> H{longevityData.badhaka} • <b>Life Houses:</b> [{longevityData.lifeHouses.join(',')}] • <b>Maraka:</b> [{longevityData.marakaHouses.join(',')}]</div>
+                  <div><b>Asc SSL ({longevityData.ascSSL}) Life:</b> <StatusBadge status={longevityData.ascLife.status} dark={darkMode} /> • <b>8th SSL ({longevityData.c8SSL}) Life:</b> <StatusBadge status={longevityData.c8Life.status} dark={darkMode} /></div>
+                  <div><b>Infant Mortality Rule (Birth {longevityData.birthDasha}):</b> <StatusBadge status={longevityData.infantMortalityRisk ? 'DENIED' : 'PASS'} dark={darkMode} /> • <b>Violent Sign Unnatural Flag:</b> {longevityData.unnaturalDeathFlag ? 'ALERT' : 'Clear'}</div>
+                </div>
+                <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
+                  <div className="font-bold">Cause / Mode of Death Reference (8th SSL Chain):</div>
+                  {longevityData.causeModes.map((cm) => (
+                    <div key={cm.planet}><b>{cm.planet}:</b> {cm.mode}</div>
+                  ))}
+                  <div className="font-bold pt-1">Place of Death Reference (8th SSL Houses):</div>
+                  {longevityData.placeHints.map((ph) => (
+                    <div key={ph.house}><b>H{ph.house}:</b> {ph.place}</div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              {diseaseData && (
+                <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
+                  <h3 className="font-extrabold text-sm">Medical &amp; Disease Modifiers (Kalamsa Ch. 9)</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.chronicFlag ? 'border-amber-500 text-amber-600' : subCardCls}`}>Saturn Chronic: {diseaseData.chronicFlag ? 'YES' : 'No'}</span>
+                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.surgeryFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Mars Surgery: {diseaseData.surgeryFlag ? 'YES' : 'No'}</span>
+                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.undiagnosedFlag ? 'border-fuchsia-500 text-fuchsia-600' : subCardCls}`}>Ra/Ke Undiagnosed: {diseaseData.undiagnosedFlag ? 'YES' : 'No'}</span>
+                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.bloodDiseaseFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Blood (5/11→6,8): {diseaseData.bloodDiseaseFlag ? 'ALERT' : 'Clear'}</span>
+                    <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.cancerFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Cancer (Asc→6+8+12+Ra/Ju): {diseaseData.cancerFlag ? 'ALERT' : 'Clear'}</span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
+                    <div className="font-bold">Active Planetary Modifiers (Asc SSL {diseaseData.ascSSL} &amp; 6th SSL {diseaseData.c6SSL} Chains):</div>
+                    {diseaseData.activeModifiers.map((m) => (
+                      <div key={m.planet}><b>{m.planet} [{m.tag}]:</b> {m.detail}</div>
+                    ))}
+                    <div className="font-bold pt-1">Vulnerable Body Regions:</div>
+                    <div>{diseaseData.vulnerableRegions.map((r) => `H${r.house} (${r.region})`).join(' • ')}</div>
+                  </div>
+                </div>
+              )}
+
+              {raidData && (
+                <div className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-extrabold text-sm">D15 Raid Susceptibility Diagnostic (YTH Ch. 4)</h3>
+                    <StatusBadge status={raidData.verdict} dark={darkMode} />
+                  </div>
+                  <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
+                    <div className="font-bold">{raidData.label}</div>
+                    <div>Asc SSL ({raidData.ascCheck.planet}): Star→12 ({raidData.ascCheck.star12 ? '✓' : '✗'}), Sub→8 ({raidData.ascCheck.sub8 ? '✓' : '✗'})</div>
+                    <div>12th SSL ({raidData.c12Check.planet}): Star→12 ({raidData.c12Check.star12 ? '✓' : '✗'}), Sub→8 ({raidData.c12Check.sub8 ? '✓' : '✗'})</div>
+                    <div>10th SSL ({raidData.c10SSL}) Govt Agency Gate (Star→12): <b>{raidData.c10Star12 ? 'YES' : 'No'}</b></div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Phase 2 Row 2: Kalamsa Ch. 11 Service-Matter Tables */}
+          <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
+            <h3 className="font-extrabold text-sm">Service-Matter Outcome Tables (Kalamsa Ch. 11 — Transfers A/B/C, Suspension, Reinstatement, Retirements &amp; Job Change)</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {serviceRows.map((s) => (
+                <div key={s.id} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${subCardCls}`}>
+                  <div>
+                    <div className="font-bold">{s.name}</div>
+                    <div className={`text-[10px] ${mutedCls}`}>{s.rule} • C{s.cusp} SSL: <b>{s.cuspSSL}</b></div>
+                  </div>
+                  <StatusBadge status={s.status} dark={darkMode} />
                 </div>
               ))}
             </div>
-          ))}
+          </div>
+
+          {/* Classic 6 Domain Groups */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {domainGroups.map((grp) => (
+              <div key={grp.title} className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
+                <h3 className="font-extrabold text-sm">{grp.title}</h3>
+                {grp.items.map(({ ev, priSSL, status }) => (
+                  <div key={ev.id} className={`p-2 rounded-xl border flex items-center justify-between ${subCardCls}`}>
+                    <span>{ev.name} (C{ev.primary} SSL: <b>{priSSL}</b>)</span>
+                    <StatusBadge status={status} dark={darkMode} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

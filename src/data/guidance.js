@@ -1,6 +1,6 @@
 export const QUICK_START_STEPS = [
   'Verify all 5 Lesson 13 BTR Gates before trusting exact dates.',
-  'Search any life event in plain English from the 66 Appendix B queries.',
+  'Search any life event in plain English from the 115 Appendix B queries.',
   'Click Find Dates to run Stages 1–6 (Promise → Progression → Dasha → L11 Transit → 24h Lagna).',
   'Use 1–2193 Horary or Instant Prashna when birth time is uncertain.',
 ];
@@ -8,7 +8,7 @@ export const QUICK_START_STEPS = [
 export const GUIDE_BANNERS = {
   overview: 'Start here: check the 5-Gate BTR Coach, search any Appendix B event, or click any card on the 8-Area Life Radar.',
   timing: 'Stages 1–6 narrow Natal Promise down to Sequential Dasha (Rule 10), Recast Progressed Lock (G3), L11 Transit AND-Cascade (D5/G2), and 24-Hr Lagna.',
-  natal: 'Inspect 6-level cusp & planet subdivisions, PS-gated Residential Positions (D1), Bunching, non-merged 3-branch Rahu/Ketu (G1), and all 66 events.',
+  natal: 'Inspect 6-level cusp & planet subdivisions, PS-gated Residential Positions (D1), Bunching, non-merged 3-branch Rahu/Ketu (G1), and Golden Rule 6 (12×12), all 115 queries, Longevity/Death, Disease & Service tables.',
   progressed: 'Compare the Recast Progressed Chart (G3) with Lesson 11 Transit AND-Cascade, Active Dasha transits, and Zero-Longevity checks.',
   btr: 'Run all 5 mandatory Lesson 13 BTR Gates (D12) and calibrate uncertain birth times using the ±2 min 5-Clock Multi-Event Sweep (G4).',
   mth: 'Verify 7-Step Matchmaking, Side-by-Side Twins differentiation, and 1–2193 Sub-Sub Horary / Instant Prashna.',
