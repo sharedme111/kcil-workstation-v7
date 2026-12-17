@@ -1,0 +1,167 @@
+import React, { useMemo } from 'react';
+import { PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
+import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
+import { GUIDE_BANNERS } from '../data/guidance.js';
+import { evalPlanetStrict } from '../engine/promise.js';
+import { evaluateMarkeshCriteria } from '../engine/dasha.js';
+import { buildMacroEraMap, castProgressedChart } from '../engine/progression.js';
+import { evaluateTransitDay } from '../engine/transit.js';
+import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+
+export default function ProgressionTransitTab({
+  chart, kc, birth, ayanMode, dashaYearDays,
+  selectedEvent, progSub, setProgSub,
+  targetDate, setTargetDate, targetTime, setTargetTime,
+  guideMode, darkMode,
+}) {
+  const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
+
+  const progData = useMemo(
+    () => castProgressedChart(chart, birth, targetDate, targetTime, selectedEvent.primary, dashaYearDays),
+    [chart, birth, targetDate, targetTime, selectedEvent.primary, dashaYearDays]
+  );
+
+  const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10), [chart]);
+
+  const trData = useMemo(
+    () => evaluateTransitDay(chart, kc, birth, targetDate, targetTime, selectedEvent, { ayanMode, dashaYearDays }),
+    [chart, kc, birth, targetDate, targetTime, selectedEvent, ayanMode, dashaYearDays]
+  );
+
+  const deathEvent = useMemo(
+    () => APPENDIX_B_EVENTS.find((e) => e.id === 'h8_unnatural_death') || selectedEvent,
+    [selectedEvent]
+  );
+
+  const markeshRows = useMemo(
+    () => [trData.da.MD, trData.da.AD, trData.da.PD].map((p) => evaluateMarkeshCriteria(chart, kc, p, deathEvent)),
+    [chart, kc, trData.da, deathEvent]
+  );
+
+  return (
+    <div className="space-y-4 text-xs">
+      {guideMode && <GuideBanner darkMode={darkMode} title="Progression & Transit">{GUIDE_BANNERS.progressed}</GuideBanner>}
+
+      <div className={`rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${cardCls}`}>
+        <div className="flex gap-1.5 font-bold">
+          <button type="button" onClick={() => setProgSub('progressed')} className={`px-3 py-1.5 rounded-xl border ${progSub === 'progressed' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>Full Progressed Chart &amp; Era</button>
+          <button type="button" onClick={() => setProgSub('transit')} className={`px-3 py-1.5 rounded-xl border ${progSub === 'transit' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>L11 Transit, Markesh &amp; Zero Longevity</button>
+        </div>
+        <div className="flex items-center gap-2">
+          <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
+          <input value={targetTime} onChange={(e) => setTargetTime(e.target.value)} className={`w-24 px-2.5 py-1.5 rounded-lg border font-mono ${inputCls}`} />
+        </div>
+      </div>
+
+      {progSub === 'progressed' ? (
+        <div className="space-y-4">
+          <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+            <div className="flex flex-wrap justify-between gap-2">
+              <h3 className="font-extrabold text-sm">Full Recast Progressed Chart (Age {progData.ageYears.toFixed(2)} yrs)</h3>
+              <span className="font-mono font-bold text-indigo-500">
+                Prog Asc: {toSignDMS(progData.progAsc.deg)} ({progData.progAsc.rl}-{progData.progAsc.stl}-{progData.progAsc.sl}-{progData.progAsc.ssl})
+              </span>
+            </div>
+            <div className={`p-3 rounded-xl border ${subCardCls}`}>
+              <b>Independent Progressed Primary Cusp (H{selectedEvent.primary}):</b> {toSignDMS(progData.indepPrimary.deg)} ({progData.indepPrimary.rl}-{progData.indepPrimary.stl}-{progData.indepPrimary.sl}-<b>{progData.indepPrimary.ssl}</b>)
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left font-mono text-[11px] border-collapse">
+                <thead>
+                  <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                    <th className="py-1.5">Prog Planet</th><th>Sign &amp; DMS</th><th>Prog Bhava</th><th>RL-StL-SL-SSL</th><th>Prog Verdict ({selectedEvent.name})</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PLANET_ORDER.map((p) => {
+                    const pp = progData.chart.planets[p];
+                    const ev = evalPlanetStrict(progData.chart, progData.kc, p, selectedEvent);
+                    return (
+                      <tr key={p} className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                        <td className="py-1 font-bold">{p}</td>
+                        <td>{toSignDMS(pp.deg)}</td>
+                        <td>H{pp.bhava}</td>
+                        <td>{pp.rl}-{pp.stl}-{pp.sl}-<b>{pp.ssl}</b></td>
+                        <td><StatusBadge status={ev.status} dark={darkMode} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
+            <h3 className="font-extrabold text-sm">Macro Era Map (0–80 Years Ascendant Progression)</h3>
+            <div className="grid grid-cols-3 sm:grid-cols-9 gap-1.5 font-mono text-[11px]">
+              {macroEras.map((e) => (
+                <div key={e.age} className={`p-2 rounded-xl border ${subCardCls}`}>
+                  <div className="font-bold">Age {e.age}</div>
+                  <div>{e.sign} ({e.rl})</div>
+                  <div className="text-indigo-500">{e.stl}-{e.sl}-{e.ssl}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
+              <span><b>ETr Moon StL ({trData.tr.planets.Mo.stl}) ↔ Pri SSL ({trData.priSSL})</b></span>
+              <StatusBadge status={trData.moLock ? 'PASS' : 'FAIL'} dark={darkMode} />
+            </div>
+            <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
+              <span><b>ETr Sun SL ({trData.tr.planets.Su.sl}) ↔ Pri SSL ({trData.priSSL})</b></span>
+              <StatusBadge status={trData.suLock ? 'PASS' : 'FAIL'} dark={darkMode} />
+            </div>
+            <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
+              <span><b>Zero Longevity (8th SSL ↔ ETr Mo StL)</b></span>
+              <StatusBadge status={trData.zeroLongevity ? 'PASS' : 'FAIL'} dark={darkMode} />
+            </div>
+            <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
+              <span><b>Nadi Link ({trData.nadi.planet} StL {trData.nadi.trStarLord})</b></span>
+              <StatusBadge status={trData.nadi.linksAscSSL || trData.nadi.linksMoonStL ? 'PASS' : 'FAIL'} dark={darkMode} />
+            </div>
+          </div>
+
+          <div className={`rounded-2xl border p-4 overflow-x-auto ${cardCls}`}>
+            <h3 className="font-extrabold text-sm mb-2">Lesson 11 Strict Transit AND-Cascade (Active Dasha Lords + Ju/Sa/Su/Mo)</h3>
+            <table className="w-full text-left font-mono text-[11px] border-collapse">
+              <thead>
+                <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                  <th className="py-1.5">Planet</th><th>Transit Pos</th><th>RL Gate</th><th>StL</th><th>SL</th><th>SSL</th><th>L11 Cascade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trData.trRows.map((r) => (
+                  <tr key={r.pCode} className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                    <td className="py-1 font-bold">{r.pCode}</td>
+                    <td>{toSignDMS(r.tp.deg)}</td>
+                    <td>{r.tp.rl} {r.rlPass ? '✓' : '✗'}</td>
+                    <td>{r.tp.stl} {r.stlPass ? '✓' : '✗'}</td>
+                    <td>{r.tp.sl} {r.slPass ? '✓' : '✗'}</td>
+                    <td>{r.tp.ssl} {r.sslPass ? '✓' : '✗'}</td>
+                    <td><StatusBadge status={r.gatePass ? 'PASS' : 'FAIL'} dark={darkMode} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
+            <h3 className="font-extrabold text-sm">Markesh 4-Criteria Check (Active MD/AD/PD for {targetDate})</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {markeshRows.map((m, idx) => (
+                <div key={`${m.planet}-${idx}`} className={`p-3 rounded-xl border space-y-1 ${subCardCls}`}>
+                  <div className="flex justify-between font-bold"><span>Lord: {m.planet}</span><StatusBadge status={m.qualified ? 'PASS' : 'FAIL'} dark={darkMode} /></div>
+                  <div>Maraka/Badhaka: {m.hasMaraka ? '✓' : '✗'} • No 5/11 Rescue: {m.lacksRescue ? '✓' : '✗'} • Violent Sign: {m.violentSign ? '✓' : '✗'}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,392 @@
+import SwissEph from 'swisseph-wasm';
+import { DEG, RAD, POLAR_CIRCLE_DEG, norm360 } from './constants.js';
+
+let sweInstance = null;
+let sweInitPromise = null;
+let sweReady = false;
+let sweError = null;
+
+/**
+ * Initialize swisseph-wasm singleton (safe in both Node/Vitest and Browser).
+ */
+export async function initSwissEph() {
+  if (sweReady && sweInstance) return sweInstance;
+  if (sweInitPromise) return sweInitPromise;
+  sweInitPromise = (async () => {
+    try {
+      const swe = new SwissEph();
+      await swe.initSwissEph();
+      sweInstance = swe;
+      sweReady = true;
+      sweError = null;
+      return swe;
+    } catch (err) {
+      sweError = err?.message || String(err);
+      sweReady = false;
+      sweInstance = null;
+      return null;
+    }
+  })();
+  return sweInitPromise;
+}
+
+export function isSwissEphReady() {
+  return sweReady && Boolean(sweInstance);
+}
+
+export function getSwissStatus() {
+  return { ready: sweReady, error: sweError };
+}
+
+export function calc_ut(jdUT, planetId, flags) {
+  if (!isSwissEphReady()) throw new Error('swisseph-wasm not initialized');
+  return sweInstance.calc_ut(jdUT, planetId, flags);
+}
+
+export function houses(jdUT, lat, lon, hsys = 'P') {
+  if (!isSwissEphReady()) throw new Error('swisseph-wasm not initialized');
+  return sweInstance.houses(jdUT, lat, lon, hsys);
+}
+
+// Espenak & Meeus Delta T polynomial (seconds) for 1860-2150
+export function computeDeltaT(year) {
+  if (year >= 2005 && year < 2050) {
+    const t = year - 2000;
+    return 62.92 + 0.32217 * t + 0.005589 * t * t;
+  }
+  if (year >= 2050 && year <= 2150) {
+    const u = (year - 1820) / 100;
+    return -20 + 32 * u * u - 0.5628 * (2150 - year);
+  }
+  if (year >= 1986 && year < 2005) {
+    const t = year - 2000;
+    return 63.86 + 0.3345 * t - 0.060374 * t * t + 0.0017275 * t ** 3 + 0.000651814 * t ** 4 + 0.00002373599 * t ** 5;
+  }
+  if (year >= 1961 && year < 1986) {
+    const t = year - 1975;
+    return 45.45 + 1.067 * t - (t * t) / 260 - (t ** 3) / 718;
+  }
+  if (year >= 1941 && year < 1961) {
+    const t = year - 1950;
+    return 29.07 + 0.407 * t - (t * t) / 233 + (t ** 3) / 2547;
+  }
+  if (year >= 1920 && year < 1941) {
+    const t = year - 1920;
+    return 21.20 + 0.84493 * t - 0.076100 * t * t + 0.0020936 * t ** 3;
+  }
+  if (year >= 1900 && year < 1920) {
+    const t = year - 1900;
+    return -2.79 + 1.494119 * t - 0.0598939 * t * t + 0.0061966 * t ** 3 - 0.000197 * t ** 4;
+  }
+  const t = year - 1860;
+  return 7.62 + 0.5737 * t - 0.251754 * t * t + 0.01680668 * t ** 3 - 0.0004473624 * t ** 4 + (t ** 5) / 233174;
+}
+
+export function resolveTzOffsetHours(dob, tob, tzName, tzOverride) {
+  if (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined && !Number.isNaN(Number(tzOverride))) {
+    return Number(tzOverride);
+  }
+  if (tzName === 'Asia/Kolkata' && dob >= '1942-09-01' && dob <= '1945-10-15') {
+    return 6.5;
+  }
+  try {
+    const [y, m, d] = dob.split('-').map(Number);
+    const [hh, mm, ss] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
+    const utcGuess = new Date(Date.UTC(y, m - 1, d, hh, mm, ss));
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tzName || 'Asia/Kolkata',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(utcGuess).map((p) => [p.type, p.value]));
+    const asLocalUtc = Date.UTC(
+      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+      Number(parts.hour) === 24 ? 0 : Number(parts.hour), Number(parts.minute), Number(parts.second)
+    );
+    return (asLocalUtc - utcGuess.getTime()) / 3600000;
+  } catch {
+    return 5.5;
+  }
+}
+
+export function parseDateTimeUTC(dob, tob, tzName, tzOverride) {
+  const [y, m, d] = dob.split('-').map(Number);
+  const [hh, mm, ss] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
+  const offset = resolveTzOffsetHours(dob, tob, tzName, tzOverride);
+  const utcMs = Date.UTC(y, m - 1, d, hh, mm, ss) - offset * 3600000;
+  const utcDate = new Date(utcMs);
+  const jd = utcMs / 86400000 + 2440587.5;
+  return { utcMs, utcDate, jd, offset };
+}
+
+export function shiftTimeStr(tob, deltaSec) {
+  const [h, m, s] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
+  let tot = ((h * 3600 + m * 60 + s + deltaSec) % 86400 + 86400) % 86400;
+  const nh = Math.floor(tot / 3600);
+  tot %= 3600;
+  const nm = Math.floor(tot / 60);
+  const ns = tot % 60;
+  return `${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}:${String(ns).padStart(2, '0')}`;
+}
+
+export function computeKhullarAyanamsa(utcDate, mode = 'hourly') {
+  const yr = utcDate.getUTCFullYear();
+  const mn = utcDate.getUTCMonth() + 1;
+  const dy = utcDate.getUTCDate();
+  const hrFrac = (utcDate.getUTCHours() + utcDate.getUTCMinutes() / 60 + utcDate.getUTCSeconds() / 3600) / 24;
+  const dayPart = mode === 'hourly' ? ((mn - 1) * 30 + dy + hrFrac) / 365 : ((mn - 1) * 30 + dy) / 365;
+  return (50.2388475 / 3600) * ((yr - 292) + (261 / 365) + dayPart);
+}
+
+// Meeus Ch. 47 Full 60-Term Lunar Longitude & Distance + 60-Term Latitude Tables
+const MEEUS_LR = [
+  [0,0,1,0,6288774,-20905355],[2,0,-1,0,1274027,-3699111],[2,0,0,0,658314,-2955968],[0,0,2,0,213618,-569925],
+  [0,1,0,0,-185116,48888],[0,0,0,2,-114332,-3149],[2,0,-2,0,58793,246158],[2,-1,-1,0,57066,-152138],
+  [2,0,1,0,53322,-170733],[2,-1,0,0,45758,-204586],[0,1,-1,0,-40923,-129620],[1,0,0,0,-34720,108743],
+  [0,1,1,0,-30383,104755],[2,0,0,-2,15327,10321],[0,0,1,2,-12528,0],[0,0,1,-2,10980,79661],
+  [4,0,-1,0,10675,-34782],[0,0,3,0,10034,-23210],[4,0,-2,0,8548,-21636],[2,1,-1,0,-7888,24208],
+  [2,1,0,0,-6766,30824],[1,0,-1,0,-5163,-8379],[1,1,0,0,4987,-16675],[2,-1,1,0,4036,-12831],
+  [2,0,2,0,3994,-10445],[4,0,0,0,3861,-11650],[2,0,-3,0,3665,14403],[0,1,-2,0,-2689,-7003],
+  [2,0,-1,2,-2602,0],[2,-1,-2,0,2390,10056],[1,0,1,0,-2348,6322],[2,-2,0,0,2236,-9884],
+  [0,1,2,0,-2120,5751],[0,2,0,0,-2069,0],[2,-2,-1,0,2048,-4950],[2,0,1,-2,-1773,4130],
+  [2,0,0,2,-1595,0],[4,-1,-1,0,1215,-3958],[0,0,2,2,-1110,0],[3,0,-1,0,-892,3258],
+  [2,1,1,0,-810,2616],[4,-1,-2,0,759,-1897],[0,2,-1,0,-713,-2117],[2,2,-1,0,-700,2354],
+  [2,1,-2,0,691,0],[2,-1,0,-2,596,0],[4,0,1,0,549,-1423],[0,0,4,0,537,-1117],
+  [4,-1,0,0,520,-1571],[1,0,-2,0,-487,-1739],[2,1,0,-2,-399,0],[0,0,2,-2,-381,-4421],
+  [1,1,1,0,351,0],[3,0,-2,0,-340,0],[4,0,-3,0,330,0],[2,-1,2,0,327,0],
+  [0,2,1,0,-323,1165],[1,1,-1,0,299,0],[2,0,3,0,294,0],[2,0,-1,-2,0,8752],
+];
+
+const MEEUS_B = [
+  [0,0,0,1,5128122],[0,0,1,1,280602],[0,0,1,-1,277693],[2,0,0,-1,173237],[2,0,-1,1,55413],
+  [2,0,-1,-1,46271],[2,0,0,1,32573],[0,0,2,1,17198],[2,0,1,-1,9266],[0,0,2,-1,8822],
+  [2,-1,0,-1,8216],[2,0,-2,-1,4324],[2,0,1,1,4200],[2,1,0,-1,-3359],[2,-1,-1,1,2463],
+  [2,-1,0,1,2211],[2,-1,-1,-1,2065],[0,1,-1,-1,-1870],[4,0,-1,-1,1828],[0,1,0,1,-1794],
+  [0,0,0,3,-1749],[0,1,-1,1,-1565],[1,0,0,1,-1491],[0,1,1,1,-1475],[0,1,1,-1,-1410],
+  [0,1,0,-1,-1344],[1,0,0,-1,-1335],[0,0,3,1,1107],[4,0,0,-1,1021],[4,0,-1,1,833],
+  [0,0,1,-3,777],[4,0,-2,1,671],[2,0,0,-3,607],[2,0,2,-1,596],[2,-1,1,-1,491],
+  [2,0,-2,1,-451],[0,0,3,-1,439],[2,0,2,1,422],[2,0,-3,-1,421],[2,1,-1,1,-366],
+  [2,1,0,1,-351],[4,0,0,1,331],[2,-1,1,1,315],[2,-2,0,-1,302],[0,0,1,3,-283],
+  [2,1,1,-1,-229],[1,1,0,-1,223],[1,1,0,1,223],[0,1,-2,-1,-220],[2,1,-1,-1,-220],
+  [1,0,1,1,-185],[2,-1,-2,-1,181],[0,1,2,1,-177],[4,0,-2,-1,176],[4,-1,-1,-1,166],
+  [1,0,1,-1,-164],[4,0,1,-1,132],[1,0,-1,-1,-119],[4,-1,0,-1,115],[2,-2,0,1,107],
+];
+
+export function meeusMoonSpherical(jdTT) {
+  const T = (jdTT - 2451545.0) / 36525.0;
+  const T2 = T * T, T3 = T2 * T, T4 = T3 * T;
+  const Lp = norm360(218.3164477 + 481267.88123421 * T - 0.0015786 * T2 + T3 / 538841 - T4 / 65194000);
+  const D = norm360(297.8501921 + 445267.1114034 * T - 0.0018819 * T2 + T3 / 545868 - T4 / 113065000);
+  const M = norm360(357.5291092 + 35999.0502909 * T - 0.0001536 * T2 + T3 / 24490000);
+  const Mp = norm360(134.9633964 + 477198.8675055 * T + 0.0087414 * T2 + T3 / 69699 - T4 / 14712000);
+  const F = norm360(93.2720950 + 483202.0175233 * T - 0.0036539 * T2 - T3 / 3526000 + T4 / 863310000);
+  const A1 = norm360(119.75 + 131.849 * T);
+  const A2 = norm360(53.09 + 479264.290 * T);
+  const A3 = norm360(313.45 + 481266.484 * T);
+  const E = 1 - 0.002516 * T - 0.0000074 * T2;
+
+  let sumL = 0, sumR = 0;
+  for (let i = 0; i < MEEUS_LR.length; i++) {
+    const [d, m, mp, f, sl, sr] = MEEUS_LR[i];
+    const arg = (d * D + m * M + mp * Mp + f * F) * DEG;
+    const eFac = Math.abs(m) === 1 ? E : Math.abs(m) === 2 ? E * E : 1;
+    if (sl) sumL += sl * eFac * Math.sin(arg);
+    if (sr) sumR += sr * eFac * Math.cos(arg);
+  }
+  sumL += 3958 * Math.sin(A1 * DEG) + 1962 * Math.sin((Lp - F) * DEG) + 318 * Math.sin(A2 * DEG);
+
+  let sumB = 0;
+  for (let i = 0; i < MEEUS_B.length; i++) {
+    const [d, m, mp, f, sb] = MEEUS_B[i];
+    const arg = (d * D + m * M + mp * Mp + f * F) * DEG;
+    const eFac = Math.abs(m) === 1 ? E : Math.abs(m) === 2 ? E * E : 1;
+    sumB += sb * eFac * Math.sin(arg);
+  }
+  sumB += -2235 * Math.sin(Lp * DEG) + 382 * Math.sin(A3 * DEG) + 175 * Math.sin((A1 - F) * DEG)
+    + 175 * Math.sin((A1 + F) * DEG) + 127 * Math.sin((Lp - Mp) * DEG) - 115 * Math.sin((Lp + Mp) * DEG);
+
+  return { lon: norm360(Lp + sumL / 1000000), lat: sumB / 1000000, distKm: 385000.56 + sumR / 1000 };
+}
+
+export function nutationAndObliquity(jdTT) {
+  const T = (jdTT - 2451545.0) / 36525.0;
+  const om = norm360(125.04452 - 1934.136261 * T + 0.0020708 * T * T) * DEG;
+  const L = norm360(280.4665 + 36000.7698 * T) * DEG;
+  const Lp = norm360(218.3165 + 481267.8813 * T) * DEG;
+  const dPsi = (-17.20 * Math.sin(om) - 1.32 * Math.sin(2 * L) - 0.23 * Math.sin(2 * Lp) + 0.21 * Math.sin(2 * om)) / 3600;
+  const dEps = (9.20 * Math.cos(om) + 0.57 * Math.cos(2 * L) + 0.10 * Math.cos(2 * Lp) - 0.09 * Math.cos(2 * om)) / 3600;
+  const eps0 = 23.43929111 - (46.8150 * T + 0.00059 * T * T - 0.001813 * T * T * T) / 3600;
+  return { dPsi, dEps, eps: eps0 + dEps };
+}
+
+function solveKepler(Mrad, e) {
+  let E = Mrad + e * Math.sin(Mrad);
+  for (let i = 0; i < 7; i++) {
+    E -= (E - e * Math.sin(E) - Mrad) / (1 - e * Math.cos(E));
+  }
+  return E;
+}
+
+export function analyticalPlanetsTrop(jdUT) {
+  const approxYr = 2000 + (jdUT - 2451545.0) / 365.25;
+  const jdTT = jdUT + computeDeltaT(approxYr) / 86400.0;
+  const T = (jdTT - 2451545.0) / 36525.0;
+  const { dPsi } = nutationAndObliquity(jdTT);
+
+  const L0 = norm360(280.46646 + 36000.76983 * T + 0.0003032 * T * T);
+  const Ms = norm360(357.52911 + 35999.05029 * T - 0.0001537 * T * T);
+  const C = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(Ms * DEG)
+    + (0.019993 - 0.000101 * T) * Math.sin(2 * Ms * DEG)
+    + 0.000289 * Math.sin(3 * Ms * DEG);
+  const sunLon = norm360(L0 + C + dPsi - 0.00569);
+  const eE = 0.016708634 - 0.000042037 * T;
+  const R_sun = (1.000001018 * (1 - eE * eE)) / (1 + eE * Math.cos((Ms + C) * DEG));
+  const xE = -R_sun * Math.cos((L0 + C) * DEG);
+  const yE = -R_sun * Math.sin((L0 + C) * DEG);
+
+  const m0 = meeusMoonSpherical(jdTT);
+  const moonLon = norm360(m0.lon + dPsi);
+  const dt = 0.001;
+  const toVec = (s) => {
+    const l = s.lon * DEG, b = s.lat * DEG;
+    return [s.distKm * Math.cos(b) * Math.cos(l), s.distKm * Math.cos(b) * Math.sin(l), s.distKm * Math.sin(b)];
+  };
+  const r0 = toVec(m0);
+  const rP = toVec(meeusMoonSpherical(jdTT + dt));
+  const rM = toVec(meeusMoonSpherical(jdTT - dt));
+  const v0 = [(rP[0] - rM[0]) / (2 * dt), (rP[1] - rM[1]) / (2 * dt), (rP[2] - rM[2]) / (2 * dt)];
+  const hx = r0[1] * v0[2] - r0[2] * v0[1];
+  const hy = r0[2] * v0[0] - r0[0] * v0[2];
+  const rahuLon = norm360(Math.atan2(hx, -hy) * RAD + dPsi);
+  const ketuLon = norm360(rahuLon + 180);
+
+  const elems = {
+    Me: [0.38709893, 0.20563069 + 0.00002527 * T, 7.00487 - 0.00595 * T, 252.25084 + 149472.67411 * T, 77.45645 + 0.16047 * T, 48.33167 - 0.12534 * T],
+    Ve: [0.72333199, 0.00677323 - 0.00004938 * T, 3.39471 - 0.00079 * T, 181.97973 + 58517.81539 * T, 131.53298 - 0.10880 * T, 76.68069 - 0.27769 * T],
+    Ma: [1.52366231, 0.09341233 + 0.00011902 * T, 1.85061 - 0.00813 * T, 355.45332 + 19140.30268 * T, 336.04084 + 0.44441 * T, 49.57854 - 0.29257 * T],
+    Ju: [5.20336301, 0.04839266 - 0.00012880 * T, 1.30530 - 0.00184 * T, 34.40438 + 3034.74613 * T, 14.75385 + 0.21253 * T, 100.55615 + 0.20469 * T],
+    Sa: [9.53707032, 0.05415060 - 0.00036762 * T, 2.48446 + 0.00194 * T, 49.94432 + 1222.49362 * T, 92.43194 - 0.41897 * T, 113.71504 - 0.25098 * T],
+  };
+
+  const MJ = norm360(19.8950 + 3034.9057 * T) * DEG;
+  const MSa = norm360(316.9670 + 1222.1138 * T) * DEG;
+  const out = { Su: sunLon, Mo: moonLon, Ra: rahuLon, Ke: ketuLon };
+
+  for (const [code, [a, e, inc, L, wBar, om]] of Object.entries(elems)) {
+    let Lcorr = L;
+    if (code === 'Ju') Lcorr += -0.332 * Math.sin(2 * MJ - 5 * MSa - 67.6 * DEG) - 0.056 * Math.sin(2 * MJ - 2 * MSa + 21 * DEG) + 0.042 * Math.sin(3 * MJ - 5 * MSa + 21 * DEG);
+    if (code === 'Sa') Lcorr += 0.812 * Math.sin(2 * MJ - 5 * MSa - 67.6 * DEG) - 0.229 * Math.cos(2 * MJ - 4 * MSa - 2 * DEG) + 0.119 * Math.sin(MJ - 2 * MSa - 3 * DEG);
+    const M = norm360(Lcorr - wBar) * DEG;
+    const E = solveKepler(M, e);
+    const xv = a * (Math.cos(E) - e);
+    const yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const v = Math.atan2(yv, xv);
+    const r = Math.hypot(xv, yv);
+    const w = (wBar - om) * DEG;
+    const omR = om * DEG;
+    const iR = inc * DEG;
+    const xh = r * (Math.cos(omR) * Math.cos(v + w) - Math.sin(omR) * Math.sin(v + w) * Math.cos(iR));
+    const yh = r * (Math.sin(omR) * Math.cos(v + w) + Math.cos(omR) * Math.sin(v + w) * Math.cos(iR));
+    out[code] = norm360(Math.atan2(yh - yE, xh - xE) * RAD + dPsi);
+  }
+  return out;
+}
+
+export function computePlacidusCusps(jdUT, geoLat, lon) {
+  const approxYr = 2000 + (jdUT - 2451545.0) / 365.25;
+  const jdTT = jdUT + computeDeltaT(approxYr) / 86400.0;
+  const T = (jdUT - 2451545.0) / 36525.0;
+  const { dPsi, eps } = nutationAndObliquity(jdTT);
+  const gmst = norm360(280.46061837 + 360.98564736629 * (jdUT - 2451545.0) + 0.000387933 * T * T - (T * T * T) / 38710000);
+  const lst = norm360(gmst + dPsi * Math.cos(eps * DEG) + lon);
+  const ramc = lst * DEG;
+  const epsR = eps * DEG;
+  const abovePolar = Math.abs(geoLat) > POLAR_CIRCLE_DEG;
+  const effLat = abovePolar ? Math.sign(geoLat) * 65.5 : geoLat;
+  const latR = effLat * DEG;
+
+  const mc = norm360(Math.atan2(Math.sin(ramc), Math.cos(ramc) * Math.cos(epsR)) * RAD);
+  const asc = norm360(Math.atan2(Math.cos(ramc), -(Math.sin(ramc) * Math.cos(epsR) + Math.tan(latR) * Math.sin(epsR))) * RAD);
+
+  const placidusCusp = (offsetDeg, factor, isNocturnal) => {
+    let ra = ramc + offsetDeg * DEG;
+    for (let i = 0; i < 12; i++) {
+      const decl = Math.atan(Math.tan(epsR) * Math.sin(ra));
+      const arg = Math.max(-0.9999, Math.min(0.9999, Math.tan(latR) * Math.tan(decl)));
+      const ad = Math.asin(arg);
+      ra = isNocturnal ? ramc + offsetDeg * DEG - factor * ad : ramc + offsetDeg * DEG + factor * ad;
+    }
+    return norm360(Math.atan2(Math.sin(ra), Math.cos(ra) * Math.cos(epsR)) * RAD);
+  };
+
+  const c11 = placidusCusp(30, 1 / 3, false);
+  const c12 = placidusCusp(60, 2 / 3, false);
+  const c2 = placidusCusp(120, 2 / 3, true);
+  const c3 = placidusCusp(150, 1 / 3, true);
+
+  return {
+    abovePolar,
+    houseSystem: abovePolar ? 'Pseudo-Pole Placidus (Polar Fallback)' : 'Placidus',
+    cusps: [asc, c2, c3, norm360(mc + 180), norm360(c11 + 180), norm360(c12 + 180), norm360(asc + 180), norm360(c2 + 180), norm360(c3 + 180), mc, c11, c12],
+  };
+}
+
+/**
+ * Compute tropical planets & Placidus cusps synchronously:
+ * uses swisseph-wasm when initialized, otherwise falls back to Meeus 60-term + 3D Osculating Node.
+ */
+export function computeEphemerisSync(jdUT, geoLat, lon, useSwiss = true) {
+  const abovePolar = Math.abs(geoLat) > POLAR_CIRCLE_DEG;
+  if (useSwiss && isSwissEphReady()) {
+    try {
+      const swe = sweInstance;
+      const flags = swe.SEFLG_SWIEPH | swe.SEFLG_SPEED;
+      const map = {
+        Su: swe.SE_SUN,
+        Mo: swe.SE_MOON,
+        Ma: swe.SE_MARS,
+        Me: swe.SE_MERCURY,
+        Ju: swe.SE_JUPITER,
+        Ve: swe.SE_VENUS,
+        Sa: swe.SE_SATURN,
+        Ra: swe.SE_TRUE_NODE,
+      };
+      const planetsTrop = {};
+      for (const [k, id] of Object.entries(map)) {
+        const res = swe.calc_ut(jdUT, id, flags);
+        planetsTrop[k] = norm360(res[0]);
+      }
+      planetsTrop.Ke = norm360(planetsTrop.Ra + 180);
+
+      const effLat = abovePolar ? Math.sign(geoLat) * 65.5 : geoLat;
+      const hRes = swe.houses(jdUT, effLat, lon, 'P');
+      const cuspsTrop = Array.from({ length: 12 }, (_, i) => norm360(hRes.cusps[i + 1]));
+      return {
+        engine: 'SwissEph WASM (DE431 / SWIEPH)',
+        usingSwiss: true,
+        abovePolar,
+        houseSystem: abovePolar ? 'Pseudo-Pole Placidus (Polar Fallback)' : 'Placidus',
+        planetsTrop,
+        cuspsTrop,
+      };
+    } catch {
+      // Fallback transparently below
+    }
+  }
+
+  const planetsTrop = analyticalPlanetsTrop(jdUT);
+  const pCusps = computePlacidusCusps(jdUT, geoLat, lon);
+  return {
+    engine: 'Meeus 60-Term Analytical (Fallback)',
+    usingSwiss: false,
+    abovePolar: pCusps.abovePolar,
+    houseSystem: pCusps.houseSystem,
+    planetsTrop,
+    cuspsTrop: pCusps.cusps,
+  };
+}
+
+export async function computeEphemerisAsync(jdUT, geoLat, lon) {
+  await initSwissEph();
+  return computeEphemerisSync(jdUT, geoLat, lon, true);
+}

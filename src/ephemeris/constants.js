@@ -1,0 +1,154 @@
+export const DEG = Math.PI / 180;
+export const RAD = 180 / Math.PI;
+export const POLAR_CIRCLE_DEG = 66 + 33 / 60 + 39 / 3600;
+export const DEFAULT_DASHA_YEAR_DAYS = 365.2422; // D10 (P1): Kalamsa Ch. 14 Book Default
+export const KTAS_DASHA_YEAR_DAYS = 365.25;
+
+export const getMsPerYear = (yearDays = DEFAULT_DASHA_YEAR_DAYS) => yearDays * 86400 * 1000;
+
+export const STORAGE_KEY_CHARTS = 'khullar_kcil_saved_charts_v7';
+export const STORAGE_KEY_THEME = 'khullar_kcil_theme_v7';
+
+export const PLANET_ORDER = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa', 'Ra', 'Ke'];
+export const PLANET_NAMES = {
+  Su: 'Sun', Mo: 'Moon', Ma: 'Mars', Me: 'Mercury', Ju: 'Jupiter',
+  Ve: 'Venus', Sa: 'Saturn', Ra: 'Rahu', Ke: 'Ketu',
+};
+
+export const DASHA_SEQ = ['Ke', 'Ve', 'Su', 'Mo', 'Ma', 'Ra', 'Ju', 'Sa', 'Me'];
+export const DASHA_YRS = { Ke: 7, Ve: 20, Su: 6, Mo: 10, Ma: 7, Ra: 18, Ju: 16, Sa: 19, Me: 17 };
+export const PLANET_YEARS = DASHA_YRS;
+
+export const SIGNS = [
+  { name: 'Aries', short: 'Ari', lord: 'Ma', modality: 'Movable', element: 'Fire', gender: 'M', violent: true },
+  { name: 'Taurus', short: 'Tau', lord: 'Ve', modality: 'Fixed', element: 'Earth', gender: 'F', violent: true },
+  { name: 'Gemini', short: 'Gem', lord: 'Me', modality: 'Common', element: 'Air', gender: 'M', violent: false },
+  { name: 'Cancer', short: 'Can', lord: 'Mo', modality: 'Movable', element: 'Water', gender: 'F', violent: false },
+  { name: 'Leo', short: 'Leo', lord: 'Su', modality: 'Fixed', element: 'Fire', gender: 'M', violent: true },
+  { name: 'Virgo', short: 'Vir', lord: 'Me', modality: 'Common', element: 'Earth', gender: 'F', violent: false },
+  { name: 'Libra', short: 'Lib', lord: 'Ve', modality: 'Movable', element: 'Air', gender: 'M', violent: false },
+  { name: 'Scorpio', short: 'Sco', lord: 'Ma', modality: 'Fixed', element: 'Water', gender: 'F', violent: true },
+  { name: 'Sagittarius', short: 'Sag', lord: 'Ju', modality: 'Common', element: 'Fire', gender: 'M', violent: true },
+  { name: 'Capricorn', short: 'Cap', lord: 'Sa', modality: 'Movable', element: 'Earth', gender: 'F', violent: true },
+  { name: 'Aquarius', short: 'Aqu', lord: 'Sa', modality: 'Fixed', element: 'Air', gender: 'M', violent: false },
+  { name: 'Pisces', short: 'Pis', lord: 'Ju', modality: 'Common', element: 'Water', gender: 'F', violent: false },
+];
+
+export const VIOLENT_SIGNS = SIGNS.filter((s) => s.violent).map((s) => s.short);
+
+export const BADHAKA = {
+  Movable: 11,
+  Fixed: 9,
+  Common: 7,
+};
+
+export const LONGEVITY_HOUSES = {
+  primary: [1, 8],
+  maraka: [2, 7],
+  ayush: [1, 3, 8, 12],
+  deathSupporting: [2, 7, 12, 8],
+};
+
+// Classical Pancha-Mahabhuta Tattva Cycle (90-min cycle: Akash 6m, Vayu 12m, Agni 18m, Prithvi 24m, Jala 30m)
+export const TATTVA_TABLE = [
+  { name: 'Akash (Ether)', element: 'Ether', durationMin: 6, genderBias: 'Neutral', planet: 'Ju' },
+  { name: 'Vayu (Air)', element: 'Air', durationMin: 12, genderBias: 'M', planet: 'Sa' },
+  { name: 'Agni (Fire)', element: 'Fire', durationMin: 18, genderBias: 'M', planet: 'Ma' },
+  { name: 'Prithvi (Earth)', element: 'Earth', durationMin: 24, genderBias: 'F', planet: 'Me' },
+  { name: 'Jala (Water)', element: 'Water', durationMin: 30, genderBias: 'F', planet: 'Ve' },
+];
+
+export const NAKSHATRAS = [
+  'Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha',
+  'Magha', 'Purva Phalguni', 'Uttara Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha',
+  'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati',
+];
+
+export const CITY_PRESETS = [
+  { name: 'Morbi, India', lat: 22.81731, lon: 70.8377, tzName: 'Asia/Kolkata' },
+  { name: 'Ahmedabad, India', lat: 23.0225, lon: 72.5714, tzName: 'Asia/Kolkata' },
+  { name: 'New Delhi, India', lat: 28.6139, lon: 77.2090, tzName: 'Asia/Kolkata' },
+  { name: 'Mumbai, India', lat: 19.0760, lon: 72.8777, tzName: 'Asia/Kolkata' },
+  { name: 'Kolkata, India', lat: 22.5726, lon: 88.3639, tzName: 'Asia/Kolkata' },
+  { name: 'Chennai, India', lat: 13.0827, lon: 80.2707, tzName: 'Asia/Kolkata' },
+  { name: 'Bengaluru, India', lat: 12.9716, lon: 77.5946, tzName: 'Asia/Kolkata' },
+  { name: 'Madurai, India', lat: 9.9252, lon: 78.1198, tzName: 'Asia/Kolkata' },
+  { name: 'London, UK', lat: 51.5074, lon: -0.1278, tzName: 'Europe/London' },
+  { name: 'New York, USA', lat: 40.7128, lon: -74.0060, tzName: 'America/New_York' },
+  { name: 'Southampton, NY', lat: 40.8843, lon: -72.3895, tzName: 'America/New_York' },
+  { name: 'Sao Paulo, Brazil', lat: -23.5505, lon: -46.6333, tzName: 'America/Sao_Paulo' },
+  { name: 'Singapore', lat: 1.3521, lon: 103.8198, tzName: 'Asia/Singapore' },
+  { name: 'Sydney, Australia', lat: -33.8688, lon: 151.2093, tzName: 'Australia/Sydney' },
+];
+
+export const BOOK_REFERENCE_CHARTS = [
+  {
+    id: 'dishant',
+    label: 'Dishant (Morbi, 1999)',
+    data: {
+      name: 'Dishant', gender: 'M', dob: '1999-12-18', tob: '12:45:00',
+      place: 'Morbi, India', lat: 22.81731, lon: 70.8377, tzName: 'Asia/Kolkata', tzOverride: '',
+      events: [
+        { id: 'e1', label: 'Engagement', date: '2023-09-17', eventId: 'h7_engagement' },
+        { id: 'e2', label: 'Breakup', date: '2024-02-15', eventId: 'h7_divorce' },
+      ],
+    },
+  },
+  {
+    id: 'jackie',
+    label: 'Jacqueline Kennedy (1929)',
+    data: {
+      name: 'Jacqueline Kennedy', gender: 'F', dob: '1929-07-28', tob: '14:30:00',
+      place: 'Southampton, NY', lat: 40.8843, lon: -72.3895, tzName: 'America/New_York', tzOverride: '-4',
+      events: [
+        { id: 'e1', label: '1st Marriage (JFK)', date: '1953-09-12', eventId: 'h7_marriage' },
+        { id: 'e2', label: '2nd Marriage (Onassis)', date: '1968-10-20', eventId: 'h9_second_marriage' },
+      ],
+    },
+  },
+  {
+    id: 'delhi_native',
+    label: 'Delhi Native (YTH 1972)',
+    data: {
+      name: 'Delhi Native', gender: 'M', dob: '1972-01-12', tob: '06:15:00',
+      place: 'New Delhi, India', lat: 28.6139, lon: 77.2090, tzName: 'Asia/Kolkata', tzOverride: '',
+      events: [{ id: 'e1', label: 'Career Rise', date: '1998-06-15', eventId: 'h10_promotion' }],
+    },
+  },
+  {
+    id: 'madurai_twin2',
+    label: 'Madurai Twin-2 (YTH Ch.6)',
+    data: {
+      name: 'Madurai Twin-2', gender: 'M', dob: '1984-05-14', tob: '08:19:30',
+      place: 'Madurai, India', lat: 9.9252, lon: 78.1198, tzName: 'Asia/Kolkata', tzOverride: '',
+      events: [{ id: 'e1', label: 'Higher Education', date: '2004-08-10', eventId: 'h9_higher_edu' }],
+    },
+  },
+  {
+    id: 'senna',
+    label: 'Ayrton Senna (1960)',
+    data: {
+      name: 'Ayrton Senna', gender: 'M', dob: '1960-03-21', tob: '02:35:00',
+      place: 'Sao Paulo, Brazil', lat: -23.5505, lon: -46.6333, tzName: 'America/Sao_Paulo', tzOverride: '-3',
+      events: [{ id: 'e1', label: 'Fatal Crash (Imola)', date: '1994-05-01', eventId: 'h8_death_acc' }],
+    },
+  },
+];
+
+export const norm360 = (x) => ((x % 360) + 360) % 360;
+
+export function toDMS(deg) {
+  const d = norm360(deg);
+  const dd = Math.floor(d);
+  const mFloat = (d - dd) * 60;
+  const mm = Math.floor(mFloat);
+  const ss = Math.round((mFloat - mm) * 60);
+  if (ss === 60) return `${String(dd).padStart(2, '0')}°${String(mm + 1).padStart(2, '0')}′00″`;
+  return `${String(dd).padStart(2, '0')}°${String(mm).padStart(2, '0')}′${String(ss).padStart(2, '0')}″`;
+}
+
+export function toSignDMS(deg) {
+  const d = norm360(deg);
+  const sIdx = Math.floor(d / 30);
+  return `${SIGNS[sIdx].short} ${toDMS(d % 30)}`;
+}

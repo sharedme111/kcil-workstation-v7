@@ -1,0 +1,156 @@
+import React, { useMemo } from 'react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { toSignDMS } from '../ephemeris/constants.js';
+import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
+import { GUIDE_BANNERS } from '../data/guidance.js';
+import { computeLiveRulingPlanets, computeTattvaAtBirth, getMoon24hTransitions } from '../engine/btr.js';
+import { GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+
+export default function BtrTab({
+  birth, setBirth, ayanMode, btrIntegrity,
+  btrSub, setBtrSub,
+  rpNow, setRpNow,
+  calibRows, onRunCalibration,
+  newEvLabel, setNewEvLabel, newEvDate, setNewEvDate, newEvId, setNewEvId,
+  onApplyTime, guideMode, darkMode,
+}) {
+  const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
+  const liveRP = useMemo(() => computeLiveRulingPlanets(birth, rpNow, ayanMode), [birth, rpNow, ayanMode]);
+  const moon24 = useMemo(() => getMoon24hTransitions(birth, ayanMode), [birth, ayanMode]);
+  const tattva = useMemo(() => computeTattvaAtBirth(birth.tob), [birth.tob]);
+
+  return (
+    <div className="space-y-4 text-xs">
+      {guideMode && <GuideBanner darkMode={darkMode} title="Rectification (BTR)">{GUIDE_BANNERS.btr}</GuideBanner>}
+
+      <div className="flex flex-wrap gap-1.5 font-bold">
+        {[['gates', '5-Gate BTR & Live 6-Level RP'], ['calib', '5-Clock Multi-Event Calibration'], ['tattva', 'Moon 24h & Tattva']].map(([id, lbl]) => (
+          <button key={id} type="button" onClick={() => setBtrSub(id)} className={`px-3 py-1.5 rounded-xl border ${btrSub === id ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      {btrSub === 'gates' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
+            <h3 className="font-extrabold text-sm">All 5 Mandatory Lesson 13 BTR Gates ({btrIntegrity.score}/5)</h3>
+            {[
+              ['Gate 1: Asc Co-Rulers link to 1/7/10', btrIntegrity.g1],
+              ['Gate 2: Asc SSL related (incl. SSL) to Birth Moon StL', btrIntegrity.g2],
+              ['Gate 3: Gender via Asc SS-Arc Half', btrIntegrity.g3],
+              ['Gate 4: Moon Co-Rulers link to 1/7/10', btrIntegrity.g4],
+              [`Gate 5: Birth Prana (${btrIntegrity.birthPrana}) → ≥2 of 1/7/10`, btrIntegrity.g5],
+            ].map(([lbl, ok]) => (
+              <div key={lbl} className={`p-2.5 rounded-xl border flex justify-between items-center ${subCardCls}`}>
+                <span>{lbl}</span>
+                <StatusBadge status={ok ? 'PASS' : 'FAIL'} dark={darkMode} />
+              </div>
+            ))}
+          </div>
+
+          <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-sm">Live 6-Level Ruling Planets ({liveRP.dStr} {liveRP.tStr})</h3>
+              <button type="button" onClick={() => setRpNow(new Date())} className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1 font-bold ${btnSoftCls}`}>
+                <RefreshCw className="w-3 h-3" /> Now
+              </button>
+            </div>
+            <div className={`p-3 rounded-xl border font-mono space-y-1.5 ${subCardCls}`}>
+              <div><b>Day Lord:</b> {liveRP.dayLord}</div>
+              <div><b>RP Asc:</b> {liveRP.asc.rl} – {liveRP.asc.stl} – {liveRP.asc.sl} – <b>{liveRP.asc.ssl}</b> – {liveRP.asc.sukl} – {liveRP.asc.pral}</div>
+              <div><b>RP Moon:</b> {liveRP.moon.rl} – {liveRP.moon.stl} – {liveRP.moon.sl} – <b>{liveRP.moon.ssl}</b> – {liveRP.moon.sukl} – {liveRP.moon.pral}</div>
+              <div><b>RP Sun:</b> {liveRP.sun.rl} – {liveRP.sun.stl} – {liveRP.sun.sl} – <b>{liveRP.sun.ssl}</b> – {liveRP.sun.sukl} – {liveRP.sun.pral}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {btrSub === 'calib' && (
+        <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-extrabold text-sm">5-Clock Multi-Event Calibration Sweep (±2 min, 15s step)</h3>
+            <button type="button" onClick={onRunCalibration} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold">
+              Run 5-Clock Sweep
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <input value={newEvLabel} onChange={(e) => setNewEvLabel(e.target.value)} placeholder="Event label (e.g. First Job)" className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
+            <input type="date" value={newEvDate} onChange={(e) => setNewEvDate(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
+            <select value={newEvId} onChange={(e) => setNewEvId(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}>
+              {APPENDIX_B_EVENTS.map((e) => <option key={e.id} value={e.id}>H{e.house}: {e.name}</option>)}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                if (!newEvLabel.trim()) return;
+                setBirth((b) => ({ ...b, events: [...(b.events || []), { id: String(Date.now()), label: newEvLabel, date: newEvDate, eventId: newEvId }] }));
+                setNewEvLabel('');
+              }}
+              className={`px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Event
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(birth.events || []).map((ev) => (
+              <span key={ev.id} className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${subCardCls}`}>
+                <b>{ev.label}</b> ({ev.date})
+                <button type="button" onClick={() => setBirth((b) => ({ ...b, events: (b.events || []).filter((x) => x.id !== ev.id) }))}><Trash2 className="w-3 h-3 text-rose-500" /></button>
+              </span>
+            ))}
+          </div>
+
+          {calibRows.length > 0 && (
+            <div className="overflow-x-auto max-h-72">
+              <table className="w-full text-left font-mono text-[11px] border-collapse">
+                <thead>
+                  <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                    <th className="py-1.5">Time</th><th>Delta</th><th>Asc SSL</th><th>Arc%</th><th>L13 BTR</th><th>Events Passed (5-Clock)</th><th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {calibRows.map((r) => (
+                    <tr key={r.tob} className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                      <td className="py-1 font-bold">{r.tob}</td>
+                      <td>{r.delta > 0 ? `+${r.delta}s` : `${r.delta}s`}</td>
+                      <td className="text-indigo-500 font-bold">{r.ascSSL}</td>
+                      <td>{r.arc}%</td>
+                      <td>{r.btrScore}/5</td>
+                      <td>{r.evRes.filter(Boolean).length}/{r.evRes.length}</td>
+                      <td>
+                        <button type="button" onClick={() => onApplyTime(r.tob)} className="text-indigo-500 font-bold hover:underline">Apply</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {btrSub === 'tattva' && (
+        <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-extrabold text-sm">Moon 24-Hr Star/Sub Transitions ({birth.dob})</h3>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 font-bold">
+              Approx Birth Tattva: {tattva.name} (Planet: {tattva.planet}, Gender Bias: {tattva.genderBias})
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+            {moon24.map(({ time, moon }) => (
+              <div key={time} className={`p-2 rounded-xl border ${subCardCls}`}>
+                <div className="font-bold">{time}</div>
+                <div>{toSignDMS(moon.deg)}</div>
+                <div className="text-indigo-500">{moon.rl}-{moon.stl}-{moon.sl}-{moon.ssl}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

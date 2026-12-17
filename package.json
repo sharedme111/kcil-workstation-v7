@@ -1,0 +1,28 @@
+{
+  "name": "kcil-workstation-v7",
+  "private": true,
+  "version": "7.0.0",
+  "description": "S.P. Khullar KCIL (Khullar's Cuspal Interlinks) Workstation v7.0 with swisseph-wasm & strict book rules engine",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "swisseph-wasm": "^1.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^6.0.11",
+    "vitest": "^2.1.8"
+  }
+}
