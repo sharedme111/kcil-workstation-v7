@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 @media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
   header, button, select, input {
     print-color-adjust: exact;
   }

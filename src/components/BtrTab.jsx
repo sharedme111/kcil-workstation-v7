@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Loader2, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { CITY_PRESETS, toSignDMS } from '../ephemeris/constants.js';
+import { CITY_PRESETS, PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
 
 import { explainBtrSummary } from '../data/guidance.js';
-import { computeLiveRulingPlanets, computeTattvaAtBirth, getMoon24hTransitions } from '../engine/btr.js';
+import { computeLiveRulingPlanets, computeTattvaAtBirth, evaluateGeneticalConnections, getMoon24hTransitions } from '../engine/btr.js';
 import { rankCalibrationRows } from '../engine/uxHelpers.js';
 import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function BtrTab({
-  birth, setBirth, ayanMode, btrIntegrity,
+  birth, setBirth, chart, kc, ayanMode, btrIntegrity,
   btrSub, setBtrSub,
   judgmentLoc, setJudgmentLoc,
   rpNow, setRpNow,
@@ -18,6 +18,11 @@ export default function BtrTab({
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [sortBestFit, setSortBestFit] = useState(true);
+  const [relStars, setRelStars] = useState({ father: '', mother: '', youngerSibling: '', elderSibling: '', spouse: '', child1: '', child2: '', child3: '' });
+  const geneticalRes = useMemo(
+    () => (chart && kc ? evaluateGeneticalConnections(chart, kc, relStars) : { rows: [], passedCount: 0, totalCount: 0, allPass: false }),
+    [chart, kc, relStars]
+  );
   const rpLoc = judgmentLoc || birth;
   const liveRP = useMemo(() => computeLiveRulingPlanets(rpLoc, rpNow, ayanMode), [rpLoc, rpNow, ayanMode]);
   const moon24 = useMemo(() => getMoon24hTransitions(birth, ayanMode), [birth, ayanMode]);
@@ -49,6 +54,7 @@ export default function BtrTab({
       </div>
 
       {btrSub === 'gates' && (
+        <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className={`rounded-2xl border p-4 space-y-2.5 ${cardCls}`}>
             <h3 className="font-extrabold text-sm">All 5 Mandatory Lesson 13 BTR Gates ({btrIntegrity.score}/5)</h3>
@@ -116,6 +122,59 @@ export default function BtrTab({
               )}
             </div>
           </div>
+        </div>
+
+        {/* v7.7 Stage 2: Genetical Connections Verifier (Key to Learn L13 pp. 120-122; YTH Ch. 4-5) */}
+        {chart && kc && (
+          <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-extrabold text-sm">Genetical Connections Verifier (Cusps 3, 4, 5, 7, 9, 11 + Virtual SSLs)</h3>
+                <p className={`text-[11px] ${mutedCls}`}>Enter birth Moon Star Lords of family members to cross-verify your rectified cusps (Key to Learn L13 / YTH Ch. 5).</p>
+              </div>
+              {geneticalRes.totalCount > 0 && (
+                <StatusBadge status={geneticalRes.allPass ? 'PASS' : 'OBSTRUCTED'} dark={darkMode} />
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                ['father', 'Father (H9)'],
+                ['mother', 'Mother (H4)'],
+                ['youngerSibling', 'Younger Sib (H3)'],
+                ['elderSibling', 'Elder Sib (H11)'],
+                ['spouse', '1st Spouse (H7)'],
+                ['child1', '1st Child (H5)'],
+                ['child2', '2nd Child (H7)'],
+                ['child3', '3rd Child (H9)'],
+              ].map(([key, lbl]) => (
+                <label key={key} className="space-y-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>{lbl}</span>
+                  <select
+                    value={relStars[key] || ''}
+                    onChange={(e) => setRelStars((s) => ({ ...s, [key]: e.target.value }))}
+                    className={`w-full px-2 py-1 rounded-lg border font-mono text-[11px] ${inputCls}`}
+                  >
+                    <option value="">— Select Moon Star —</option>
+                    {PLANET_ORDER.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            {geneticalRes.rows.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {geneticalRes.rows.map((r) => (
+                  <div key={r.key} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${subCardCls}`}>
+                    <div className="text-[11px]">
+                      <b>{r.label} (H{r.cusp})</b>: Star <b>{r.moonStL}</b> ↔ SSL <b>{r.cuspSSL}</b>
+                      {r.virtualMatch && !r.directMatch && <span className="ml-1 text-[10px] text-emerald-500 font-bold">(via Virtual SSL: {r.virtualSSLs.join(',')})</span>}
+                    </div>
+                    <StatusBadge status={r.pass ? 'PASS' : 'FAIL'} dark={darkMode} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         </div>
       )}
 

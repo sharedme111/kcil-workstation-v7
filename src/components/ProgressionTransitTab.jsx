@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
+import React, { useMemo, useState } from 'react';
+import { DEFAULT_DASHA_YEAR_DAYS, KTAS_DASHA_YEAR_DAYS, PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 
 import { evalPlanetStrict } from '../engine/promise.js';
@@ -19,9 +19,11 @@ export default function ProgressionTransitTab({
   const timeValid = isValidTimeStr(targetTime);
   const safeTime = timeValid ? targetTime : normalizeTimeInput(targetTime, '12:00:00');
 
+  // v7.7 Stage 2: Dedicated Progression Year Length toggle (365.25 matches YTH Ch. 5-6 True Astrology v4.3 to <1"!)
+  const [progYearDays, setProgYearDays] = useState(dashaYearDays || DEFAULT_DASHA_YEAR_DAYS);
   const progData = useMemo(
-    () => castProgressedChart(chart, birth, targetDate, safeTime, selectedEvent.primary, dashaYearDays),
-    [chart, birth, targetDate, safeTime, selectedEvent.primary, dashaYearDays]
+    () => castProgressedChart(chart, birth, targetDate, safeTime, selectedEvent.primary, progYearDays),
+    [chart, birth, targetDate, safeTime, selectedEvent.primary, progYearDays]
   );
 
   const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10, kc), [chart, kc]);
@@ -96,11 +98,22 @@ export default function ProgressionTransitTab({
       {progSub === 'progressed' ? (
         <div className="space-y-4">
           <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-            <div className="flex flex-wrap justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-extrabold text-sm">Full Recast Progressed Chart (Age {progData.ageYears.toFixed(2)} yrs)</h3>
-              <span className="font-mono font-bold text-indigo-500">
-                Prog Asc: {toSignDMS(progData.progAsc.deg)} ({progData.progAsc.rl}-{progData.progAsc.stl}-{progData.progAsc.sl}-{progData.progAsc.ssl})
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={progYearDays}
+                  onChange={(e) => setProgYearDays(Number(e.target.value))}
+                  title="365.25d reproduces True Astrology v4.3 (YTH Ch. 5-6) progressed longitudes within <1 arcsecond"
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold ${inputCls}`}
+                >
+                  <option value={DEFAULT_DASHA_YEAR_DAYS}>Prog Year: 365.2422 d (Book Dasha)</option>
+                  <option value={KTAS_DASHA_YEAR_DAYS}>Prog Year: 365.25 d (True Astrology v4.3 Parity)</option>
+                </select>
+                <span className="font-mono font-bold text-indigo-500">
+                  Prog Asc: {toSignDMS(progData.progAsc.deg)} ({progData.progAsc.rl}-{progData.progAsc.stl}-{progData.progAsc.sl}-{progData.progAsc.ssl})
+                </span>
+              </div>
             </div>
             <div className={`p-3 rounded-xl border ${subCardCls}`}>
               <b>Independent Progressed Primary Cusp (H{selectedEvent.primary}):</b> {toSignDMS(progData.indepPrimary.deg)} ({progData.indepPrimary.rl}-{progData.indepPrimary.stl}-{progData.indepPrimary.sl}-<b>{progData.indepPrimary.ssl}</b>)

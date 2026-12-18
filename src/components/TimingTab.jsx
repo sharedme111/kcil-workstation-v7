@@ -9,7 +9,7 @@ import { computeDashaAt } from '../engine/dasha.js';
 import { evalPlanetStrict } from '../engine/promise.js';
 import { evalTransitPlanetL11 } from '../engine/transit.js';
 import { getDateRangePreset, getEventWindowRange, isValidTimeStr, normalizeTimeInput } from '../engine/uxHelpers.js';
-import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
+import { ChainInspector, EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function TimingTab({
   chart, kc, birth, todayStr, ayanMode, dashaYearDays,
@@ -74,7 +74,7 @@ export default function TimingTab({
           <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
               <div className="md:col-span-5 space-y-1">
-                <span className={`block font-bold ${mutedCls}`}>Target Life Event (Search 115 Topics)</span>
+                <span className={`block font-bold ${mutedCls}`}>Target Life Event (Search 125 Audited Topics)</span>
                 <EventPicker value={selectedEventId} onChange={setSelectedEventId} darkMode={darkMode} />
               </div>
               <label className="md:col-span-2 space-y-1">
@@ -116,14 +116,24 @@ export default function TimingTab({
               </div>
               <p className={mutedCls}>{translatePromise(natalPromise.overall, selectedEvent.name)}</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                  <div className="flex justify-between font-bold"><span>Ascendant SSL ({natalPromise.ascSSL})</span><StatusBadge status={natalPromise.ascEval.status} dark={darkMode} /></div>
-                  <div className={`mt-1 text-[11px] ${mutedCls}`}>Inv:[{kc.analysis[natalPromise.ascSSL].inv.join(',')}] • Com:[{kc.analysis[natalPromise.ascSSL].com.join(',')}] • End:[{kc.analysis[natalPromise.ascSSL].end.join(',')}]</div>
-                </div>
-                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                  <div className="flex justify-between font-bold"><span>House {selectedEvent.primary} SSL ({natalPromise.priSSL})</span><StatusBadge status={natalPromise.priEval.status} dark={darkMode} /></div>
-                  <div className={`mt-1 text-[11px] ${mutedCls}`}>Inv:[{kc.analysis[natalPromise.priSSL].inv.join(',')}] • Com:[{kc.analysis[natalPromise.priSSL].com.join(',')}] • End:[{kc.analysis[natalPromise.priSSL].end.join(',')}]</div>
-                </div>
+                <ChainInspector
+                  label="Ascendant SSL"
+                  planet={natalPromise.ascSSL}
+                  evalResult={natalPromise.ascEval}
+                  chart={chart}
+                  kc={kc}
+                  virtualList={natalPromise.ascVirtual}
+                  darkMode={darkMode}
+                />
+                <ChainInspector
+                  label={`House ${selectedEvent.primary} SSL`}
+                  planet={natalPromise.priSSL}
+                  evalResult={natalPromise.priEval}
+                  chart={chart}
+                  kc={kc}
+                  virtualList={natalPromise.priVirtual}
+                  darkMode={darkMode}
+                />
               </div>
               {natalPromise.bracketedEval?.length > 0 && (
                 <div className={`p-2 rounded-xl border flex flex-wrap items-center gap-2 text-[11px] ${subCardCls}`}>

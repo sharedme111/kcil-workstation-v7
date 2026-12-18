@@ -77,7 +77,8 @@ export function evaluateBtrGates(chart, kc, gender = 'M', tob = '12:00:00', dash
 
   const bd = computeDashaAt(chart.utcMs, mo.deg, chart.utcMs, dashaYearDays);
   const prA = kc.analysis[bd.PrD];
-  const prH = new Set([...prA.inv, ...prA.com]);
+  // v7.7 BUG-07 Fix: Include End-Result SSL houses (prA.end) in Birth Prana 1/7/10 check (matches Kalamsa Fig 14.7 Ayrton Senna!)
+  const prH = new Set([...prA.inv, ...prA.com, ...prA.end]);
   const prDirectCusps = new Set(prA.cuspsDirect || []);
   const g5 = [1, 7, 10].filter((h) => prH.has(h)).length >= 2
     || [1, 7, 10].some((h) => prDirectCusps.has(h));
@@ -137,7 +138,7 @@ function checkEventOnCandidate(cChart, cKc, birth, candTob, ce, ayanMode, dashaY
   const evObj = APPENDIX_B_EVENTS.find((e) => e.id === ce.eventId) || APPENDIX_B_EVENTS[0];
   const priOk = evalPlanetStrict(cChart, cKc, cChart.cusps[evObj.primary - 1].ssl, evObj, { isPrimaryCuspSSL: true }).pass;
   const evTime = ce.time || '12:00:00';
-  const { utcMs } = parseDateTimeUTC(ce.date, evTime, birth.tzName, birth.tzOverride);
+  const { utcMs } = parseDateTimeUTC(ce.date, evTime, birth.tzName, birth.tzOverride, Number(birth.lon));
   const da = computeDashaAt(cChart.utcMs, cChart.planets.Mo.deg, utcMs, dashaYearDays);
 
   const mdE = evalPlanetStrict(cChart, cKc, da.MD, evObj, { strictDashaEssential: true });
@@ -322,7 +323,7 @@ export function computeTattvaAtBirth(tob = '12:00:00', birth = null) {
   let sunriseMins = 360;
   let weekday = 0;
   if (birth && birth.dob) {
-    const tzOffset = resolveTzOffsetHours(birth.dob, tob, birth.tzName, birth.tzOverride);
+    const tzOffset = resolveTzOffsetHours(birth.dob, tob, birth.tzName, birth.tzOverride, Number(birth.lon));
     sunriseMins = computeSunriseLocalMinutes(birth.dob, birth.lat, birth.lon, tzOffset);
     const [y, mo, d] = birth.dob.split('-').map(Number);
     weekday = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();

@@ -282,7 +282,7 @@ export default function App() {
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.6 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.7 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
@@ -293,7 +293,7 @@ export default function App() {
   return (
     <div className={`min-h-screen transition-colors ${bgCls} pb-12`}>
       {/* TOP NAVIGATION HEADER */}
-      <header className={`sticky top-0 z-40 border-b backdrop-blur-md ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200'}`}>
+      <header className={`print:hidden sticky top-0 z-40 border-b backdrop-blur-md ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200'}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
@@ -301,7 +301,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.6
+                S.P. Khullar KCIL Workstation v7.7
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>
@@ -375,7 +375,68 @@ export default function App() {
         </div>
       )}
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
+      {/* v7.7 Stage 2: Clean Printable Client Consultation Report (visible only when printing / Save as PDF) */}
+      <section className="hidden print:block p-6 text-black bg-white space-y-4 text-xs">
+        <div className="border-b-2 border-slate-900 pb-2 flex justify-between items-baseline">
+          <div>
+            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.7)</h1>
+            <p className="text-[11px]">Engine: {chart.engine} • Ayanamsa: {chart.ayanDMS} ({ayanMode}) • Dasha Year: {dashaYearDays}d</p>
+          </div>
+          <div className="text-right font-mono text-[11px]">Generated: {todayStr}</div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 border rounded p-3">
+          <div><b>Native:</b> {birth.name} ({birth.gender})</div>
+          <div><b>DOB / TOB:</b> {birth.dob} {birth.tob}</div>
+          <div><b>Place:</b> {birth.place} ({birth.lat}, {birth.lon})</div>
+          <div><b>Ascendant:</b> {toSignDMS(chart.cusps[0].deg)} ({chart.cusps[0].rl}-{chart.cusps[0].stl}-{chart.cusps[0].sl}-{chart.cusps[0].ssl}, Arc {chart.cusps[0].ssArcPct}%)</div>
+          <div><b>BTR Gates (L13):</b> {btrIntegrity.score}/5 (G1:{btrIntegrity.g1 ? '✓' : '✗'} G2:{btrIntegrity.g2 ? '✓' : '✗'} G3:{btrIntegrity.g3 ? '✓' : '✗'} G4:{btrIntegrity.g4 ? '✓' : '✗'} G5:{btrIntegrity.g5 ? '✓' : '✗'})</div>
+          <div><b>Current Dasha ({todayStr}):</b> {liveNow.MD}-{liveNow.AD}-{liveNow.PD}-{liveNow.SD}-{liveNow.PrD}</div>
+        </div>
+        <div className="border rounded p-3 space-y-1">
+          <div className="font-bold text-sm">Primary Query: {selectedEvent.name} → Verdict: {natalPromise.overall}</div>
+          <div className="font-mono">Asc SSL ({natalPromise.ascSSL}): {natalPromise.ascEval.status} • H{selectedEvent.primary} SSL ({natalPromise.priSSL}): {natalPromise.priEval.status}</div>
+          {finderWindows.length > 0 && (
+            <div className="pt-1">
+              <b>Top Qualifying MD–AD–PD Windows ({finderStart} to {finderEnd}):</b>
+              <ul className="list-disc pl-4 mt-1 font-mono">
+                {finderWindows.slice(0, 8).map((w) => (
+                  <li key={w.id}>{w.startStr} → {w.endStr}: {w.md}-{w.ad}-{w.pd} ({w.mStatus}/{w.aStatus}/{w.pStatus})</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <main className="print:hidden max-w-7xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
+        {/* v7.7 Stage 1 Guardrail Banners: Analytical Fallback / Moshier, Pre-1950 LMT, & SwissEph 1800-2400 Range */}
+        {(!chart.usingSwiss || chart.usedMoshier) && (
+          <div className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <b>Ephemeris Precision Warning:</b> {chart.usedMoshier ? 'SwissEph fell back to Moshier mode.' : 'Analytical Keplerian fallback active (swisseph-wasm not loaded).'} Sub-Sub (SSL) &amp; Prana (SSSS) BTR claims require full SWIEPH precision.
+            </span>
+          </div>
+        )}
+        {birth.dob && birth.dob < '1950-01-01' && (birth.tzOverride === '' || birth.tzOverride === undefined) && birth.tzName !== 'LMT' && (
+          <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <b>Historical Pre-1950 Timezone Notice ({birth.dob}):</b> Browser timezone databases may use a capital city’s LMT instead of <b>{birth.place}</b>’s longitude ({Number(birth.lon).toFixed(2)}°). Use Local Mean Time (LMT) or a manual UTC offset.
+            </span>
+            <button
+              type="button"
+              onClick={() => { setBirth((b) => ({ ...b, tzName: 'LMT', tzOverride: '' })); notify(`Switched to Local Mean Time (UTC${Number(birth.lon) >= 0 ? '+' : ''}${(Number(birth.lon) / 15).toFixed(4)}h)`); }}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] hover:bg-amber-700"
+            >
+              Use LMT (Lon/15)
+            </button>
+          </div>
+        )}
+        {chart.outOfSwiephRange && (
+          <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-200">
+            <b>Date Range Guard:</b> {birth.dob} lies outside the bundled SwissEph `.se1` range (1800–2400 AD); verify longitudes externally.
+          </div>
+        )}
+
         {/* COMPACT COLLAPSIBLE BIRTH PROFILE BAR */}
         <section className={`rounded-2xl border p-3 shadow-sm ${cardCls}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -647,6 +708,8 @@ export default function App() {
           <BtrTab
             birth={birth}
             setBirth={setBirth}
+            chart={chart}
+            kc={kc}
             ayanMode={ayanMode}
             btrIntegrity={btrIntegrity}
             btrSub={btrSub}

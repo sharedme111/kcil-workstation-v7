@@ -103,6 +103,7 @@ export const TIMEZONE_PRESETS = [
   { tz: 'America/Toronto', label: 'Canada Eastern (EST/EDT)' },
   { tz: 'America/Sao_Paulo', label: 'Brazil / Sao Paulo (BRT)' },
   { tz: 'UTC', label: 'UTC (GMT+0:00)' },
+  { tz: 'LMT', label: 'Local Mean Time (LMT = Lon/15, Pre-1900)' },
 ];
 
 export const CITY_PRESETS = [

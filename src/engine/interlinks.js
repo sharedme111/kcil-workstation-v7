@@ -121,17 +121,24 @@ export function analyzeKhullarChart(chart) {
     };
   });
 
-  // D4 (P0) + R-38: Full L13 / YTH Ch. 5-6 Relationship Depth + Moon Asc SSL auto-pass
+  // v7.7 BUG-03 Fix (P0 — Key to Learn L5 pp. 30-38; Kalamsa Ch. 14 p. 356):
+  // Expand Ra/Ke inside Star, Sub, effectiveSub, AND SSL on BOTH sides so a planet in Ra/Ke's Star/Sub/SSL
+  // properly establishes relationship with the planets Ra/Ke represent!
   const areRelated = (a, b, opts = {}) => {
     if (opts.ascIsMoonAutoPass && a === 'Mo') return true;
     for (const x of expandNode(a)) {
+      const xStls = new Set(expandNode(planets[x].stl));
+      const xSls = new Set([...expandNode(planets[x].sl), ...expandNode(analysis[x].effectiveSub)]);
+      const xSsls = new Set(expandNode(planets[x].ssl));
       for (const y of expandNode(b)) {
         if (x === y) return true;
-        if (planets[x].stl === y || planets[y].stl === x) return true;
-        if (planets[x].stl === planets[y].stl) return true;
-        if (planets[x].sl === y || planets[y].sl === x) return true;
-        if (analysis[x].effectiveSub === y || analysis[y].effectiveSub === x) return true;
-        if (planets[x].ssl === y || planets[y].ssl === x) return true;
+        const yStls = new Set(expandNode(planets[y].stl));
+        const ySls = new Set([...expandNode(planets[y].sl), ...expandNode(analysis[y].effectiveSub)]);
+        const ySsls = new Set(expandNode(planets[y].ssl));
+        if (xStls.has(y) || yStls.has(x)) return true;
+        for (const s of xStls) if (yStls.has(s)) return true;
+        if (xSls.has(y) || ySls.has(x)) return true;
+        if (xSsls.has(y) || ySsls.has(x)) return true;
       }
     }
     return false;

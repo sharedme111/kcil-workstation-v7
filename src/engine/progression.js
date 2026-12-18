@@ -27,7 +27,7 @@ export function progressLongitude(deg, ageYears) {
 }
 
 export function castProgressedChart(natalChart, birth, targetDate, targetTime = '12:00:00', primaryHouse = 7, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
-  const { utcMs } = parseDateTimeUTC(targetDate, targetTime, birth.tzName, birth.tzOverride);
+  const { utcMs } = parseDateTimeUTC(targetDate, targetTime, birth.tzName, birth.tzOverride, Number(birth.lon));
   const ageYears = Math.max(0, (utcMs - natalChart.utcMs) / getMsPerYear(yearDays));
   const progAscDeg = progressLongitude(natalChart.cusps[0].deg, ageYears);
   const indepPrimaryDeg = progressLongitude(natalChart.cusps[primaryHouse - 1].deg, ageYears);

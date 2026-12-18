@@ -125,12 +125,14 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
     c8Life.denied || c8Death.pass,
   ].filter(Boolean).length;
 
+  // v7.7 BUG-04 Fix (YTH Ch. 6 p. 394; Kalamsa Ch. 3 p. 47):
+  // Mixed significators (both longevity & Maraka) = MEDIUM (33-66 yrs); SHORT (<=33 yrs) requires Maraka/Badhaka WITHOUT life support!
   let tier = 'MEDIUM (33–66 yrs)';
   let tierStatus = 'OBSTRUCTED';
   if (lifePassCount === 3 && deathCount === 0) {
     tier = 'LONG (>66 yrs)';
     tierStatus = 'DIRECT';
-  } else if (deathCount === 3 || (deathCount >= 2 && lifePassCount === 0)) {
+  } else if (lifePassCount === 0 && deathCount >= 2) {
     tier = 'SHORT (≤33 yrs)';
     tierStatus = 'DENIED';
   } else if (lifePassCount >= 2 && deathCount === 0) {
@@ -150,10 +152,12 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
   const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
   const c8Links8and12 = c8All.has(8) && c8All.has(12);
   const ascLinks8and12 = ascAll.has(8) && ascAll.has(12);
+  // v7.7 Fix (Kalamsa Ch. 14 p. 354 Ayrton Senna): Include 8th Cusp violent sign (e.g. Leo) alongside 8th SSL & 8th SSL Star Lord!
+  const c8CuspViolent = Boolean(SIGNS[chart.cusps[7].signIdx]?.violent);
   const c8sslViolent = Boolean(SIGNS[chart.planets[c8SSL].signIdx]?.violent);
   const c8sslStl = chart.planets[c8SSL].stl;
-  const c8sslStlViolent = Boolean(SIGNS[chart.planets[c8sslStl].signIdx]?.violent);
-  const c8Violent = c8sslViolent || c8sslStlViolent;
+  const c8sslStlViolent = kc.expandNode(c8sslStl).some((p) => Boolean(SIGNS[chart.planets[p].signIdx]?.violent));
+  const c8Violent = c8CuspViolent || c8sslViolent || c8sslStlViolent;
   const unnaturalDeathFlag = c8Links8and12 && ascLinks8and12 && c8Violent;
 
   const checkSuicideCusp = (p) => {
@@ -240,17 +244,21 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
   const h11Active = new Set([...kc.analysis[c11SSL].inv, ...kc.analysis[c11SSL].com]);
   const bloodDiseaseFlag = (h5Active.has(6) && h5Active.has(8)) || (h11Active.has(6) && h11Active.has(8));
 
-  const has6812 = (p) => {
-    const s = new Set([...kc.analysis[p].inv, ...kc.analysis[p].com, ...kc.analysis[p].end]);
-    return s.has(6) && s.has(8) && s.has(12);
+  // v7.7 BUG-05 Fix (Kalamsa Ch. 9 p. 215; YTH Ch. 4 p. 197):
+  // Require BOTH Asc SSL & (6th or 8th SSL) to have 6+8+12 AND actively commit to {6,8,12} WITHOUT 5/9/11 cure rescue!
+  const c8Sick = evalPlanetStrict(chart, kc, c8SSL, { ...sickEv, primary: 8, supporting: [1, 6, 12] }, { isPrimaryCuspSSL: true });
+  const hasStrictCancerCusp = (p) => {
+    const a = kc.analysis[p];
+    const all = new Set([...a.inv, ...a.com, ...a.end]);
+    const has6812 = all.has(6) && all.has(8) && all.has(12);
+    const comHits6812 = a.com.some((h) => h === 6 || h === 8 || h === 12);
+    const comHasRescue = a.com.some((h) => h === 5 || h === 9 || h === 11);
+    return has6812 && comHits6812 && !comHasRescue;
   };
   const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
-  const ascHas6812 = has6812(ascSSL);
-  const c6or8Has6812 = has6812(c6SSL) || has6812(c8SSL);
-  const activeChain = [
-    ascSSL, chart.planets[ascSSL].stl, chart.planets[ascSSL].sl, chart.planets[ascSSL].ssl,
-    c6SSL, c8SSL,
-  ];
+  const ascHas6812 = hasStrictCancerCusp(ascSSL);
+  const c6or8Has6812 = (c6Sick.pass && hasStrictCancerCusp(c6SSL)) || (c8Sick.pass && hasStrictCancerCusp(c8SSL));
+  const activeChain = [ascSSL, chart.planets[ascSSL].stl, c6SSL, c8SSL];
   const hasActiveRaOrJu = activeChain.includes('Ra') || activeChain.includes('Ju');
   const cancerFlag = ascSick.pass && ascHas6812 && c6or8Has6812 && hasActiveRaOrJu;
 

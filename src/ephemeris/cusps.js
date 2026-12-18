@@ -89,8 +89,8 @@ export function castChart(birth, opts = {}) {
     manualOverrides = null,
     useSwiss = true,
   } = opts;
-  const { utcMs, utcDate, jd, offset } = parseDateTimeUTC(birth.dob, birth.tob, birth.tzName, birth.tzOverride);
-  const ayan = computeKhullarAyanamsa(utcDate, ayanMode);
+  const { utcMs, utcDate, jd, offset } = parseDateTimeUTC(birth.dob, birth.tob, birth.tzName, birth.tzOverride, Number(birth.lon));
+  const ayan = computeKhullarAyanamsa(utcDate, ayanMode, birth.dob);
   const geoLat = Math.atan(Math.tan(Number(birth.lat) * DEG) * 0.99330546) * RAD;
   const ephem = computeEphemerisSync(jd, geoLat, Number(birth.lon), useSwiss);
 
@@ -133,15 +133,20 @@ export function castChart(birth, opts = {}) {
       bhava: getBhavaForDeg(rawPlanDegs[p], cuspDegs),
       navamsa: getNavamsaSign(rawPlanDegs[p]),
       speed: Number(spd.toFixed(5)),
-      isRetrograde: (p === 'Ra' || p === 'Ke') ? true : spd < 0,
+      // v7.7 BUG-06 Fix: True Lunar Nodes move direct (~5-7 days every ~6 months); use exact speed < 0 for all 9 planets!
+      isRetrograde: spd < 0,
     };
   });
 
   const badhakaHouse = getBadhakaHouse(cusps[0].signIdx);
+  const birthYear = utcDate.getUTCFullYear();
+  const outOfSwiephRange = birthYear < 1800 || birthYear > 2400;
 
   return {
     engine: manualApplied ? `${ephem.engine} + Manual Override` : ephem.engine,
     usingSwiss: ephem.usingSwiss,
+    usedMoshier: Boolean(ephem.usedMoshier),
+    outOfSwiephRange,
     jd,
     utcDate,
     utcMs,

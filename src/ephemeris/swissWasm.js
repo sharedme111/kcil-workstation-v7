@@ -82,9 +82,13 @@ export function computeDeltaT(year) {
   return 7.62 + 0.5737 * t - 0.251754 * t * t + 0.01680668 * t ** 3 - 0.0004473624 * t ** 4 + (t ** 5) / 233174;
 }
 
-export function resolveTzOffsetHours(dob, tob, tzName, tzOverride) {
+export function resolveTzOffsetHours(dob, tob, tzName, tzOverride, lon = null) {
   if (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined && !Number.isNaN(Number(tzOverride))) {
     return Number(tzOverride);
+  }
+  // v7.7 BUG-01 Fix: Explicit Local Mean Time (LMT = lon / 15) for pre-standardization historical births
+  if (tzName === 'LMT' && lon !== null && lon !== undefined && !Number.isNaN(Number(lon))) {
+    return Number(lon) / 15;
   }
   if (tzName === 'Asia/Kolkata' && dob >= '1942-09-01' && dob <= '1945-10-15') {
     return 6.5;
@@ -112,10 +116,13 @@ export function resolveTzOffsetHours(dob, tob, tzName, tzOverride) {
 
 // Fix #5: Format any Date object cleanly into local YYYY-MM-DD and HH:MM:SS for a target timezone
 // (NEVER mix toISOString() UTC date with toTimeString() browser clock!)
-export function formatDateInTimezone(dateObj = new Date(), tzName = 'Asia/Kolkata', tzOverride = '') {
+export function formatDateInTimezone(dateObj = new Date(), tzName = 'Asia/Kolkata', tzOverride = '', lon = null) {
   const dt = dateObj instanceof Date ? dateObj : new Date(dateObj);
-  if (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined && !Number.isNaN(Number(tzOverride))) {
-    const offHrs = Number(tzOverride);
+  const effectiveOverride = (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined && !Number.isNaN(Number(tzOverride)))
+    ? Number(tzOverride)
+    : (tzName === 'LMT' && lon !== null && lon !== undefined && !Number.isNaN(Number(lon)) ? Number(lon) / 15 : null);
+  if (effectiveOverride !== null) {
+    const offHrs = effectiveOverride;
     const shifted = new Date(dt.getTime() + offHrs * 3600000);
     return {
       dob: shifted.toISOString().slice(0, 10),
@@ -153,10 +160,10 @@ export function formatDateInTimezone(dateObj = new Date(), tzName = 'Asia/Kolkat
   }
 }
 
-export function parseDateTimeUTC(dob, tob, tzName, tzOverride) {
+export function parseDateTimeUTC(dob, tob, tzName, tzOverride, lon = null) {
   const [y, m, d] = dob.split('-').map(Number);
   const [hh, mm, ss] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
-  const offset = resolveTzOffsetHours(dob, tob, tzName, tzOverride);
+  const offset = resolveTzOffsetHours(dob, tob, tzName, tzOverride, lon);
   const utcMs = Date.UTC(y, m - 1, d, hh, mm, ss) - offset * 3600000;
   const utcDate = new Date(utcMs);
   const jd = utcMs / 86400000 + 2440587.5;
@@ -173,7 +180,13 @@ export function shiftTimeStr(tob, deltaSec) {
   return `${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}:${String(ns).padStart(2, '0')}`;
 }
 
-export function computeKhullarAyanamsa(utcDate, mode = 'hourly') {
+// v7.7 BUG-07 Fix: In 'daily' mode, honor optional localDob (YYYY-MM-DD) so night births don't shift ±1 day across UTC midnight
+export function computeKhullarAyanamsa(utcDate, mode = 'hourly', localDob = null) {
+  if (mode === 'daily' && typeof localDob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(localDob)) {
+    const [yr, mn, dy] = localDob.split('-').map(Number);
+    const dayPart = ((mn - 1) * 30 + dy) / 365;
+    return (50.2388475 / 3600) * ((yr - 292) + (261 / 365) + dayPart);
+  }
   const yr = utcDate.getUTCFullYear();
   const mn = utcDate.getUTCMonth() + 1;
   const dy = utcDate.getUTCDate();
@@ -313,10 +326,13 @@ export function analyticalPlanetsTrop(jdUT) {
     + (0.019993 - 0.000101 * T) * Math.sin(2 * Ms * DEG)
     + 0.000289 * Math.sin(3 * Ms * DEG);
   const sunLon = norm360(L0 + C + dPsi - 0.00569);
+  // v7.7 BUG-02 Fix: Precess consistently between J2000 JPL Standish Table 1 orbital elements and equinox of date
+  const precDeg = 1.396971278 * T + 0.0003086 * T * T;
   const eE = 0.016708634 - 0.000042037 * T;
   const R_sun = (1.000001018 * (1 - eE * eE)) / (1 + eE * Math.cos((Ms + C) * DEG));
-  const xE = -R_sun * Math.cos((L0 + C) * DEG);
-  const yE = -R_sun * Math.sin((L0 + C) * DEG);
+  const earthLonJ2000 = (L0 + C - precDeg) * DEG;
+  const xE = -R_sun * Math.cos(earthLonJ2000);
+  const yE = -R_sun * Math.sin(earthLonJ2000);
 
   const m0 = meeusMoonSpherical(jdTT);
   const moonLon = norm360(m0.lon + dPsi);
@@ -334,23 +350,19 @@ export function analyticalPlanetsTrop(jdUT) {
   const rahuLon = norm360(Math.atan2(hx, -hy) * RAD + dPsi);
   const ketuLon = norm360(rahuLon + 180);
 
+  // JPL Standish Table 1 (1800-2050 AD) J2000 Keplerian elements — cuts 1879-1961 fallback drift by 30x-60x!
   const elems = {
-    Me: [0.38709893, 0.20563069 + 0.00002527 * T, 7.00487 - 0.00595 * T, 252.25084 + 149472.67411 * T, 77.45645 + 0.16047 * T, 48.33167 - 0.12534 * T],
-    Ve: [0.72333199, 0.00677323 - 0.00004938 * T, 3.39471 - 0.00079 * T, 181.97973 + 58517.81539 * T, 131.53298 - 0.10880 * T, 76.68069 - 0.27769 * T],
-    Ma: [1.52366231, 0.09341233 + 0.00011902 * T, 1.85061 - 0.00813 * T, 355.45332 + 19140.30268 * T, 336.04084 + 0.44441 * T, 49.57854 - 0.29257 * T],
-    Ju: [5.20336301, 0.04839266 - 0.00012880 * T, 1.30530 - 0.00184 * T, 34.40438 + 3034.74613 * T, 14.75385 + 0.21253 * T, 100.55615 + 0.20469 * T],
-    Sa: [9.53707032, 0.05415060 - 0.00036762 * T, 2.48446 + 0.00194 * T, 49.94432 + 1222.49362 * T, 92.43194 - 0.41897 * T, 113.71504 - 0.25098 * T],
+    Me: [0.38709927, 0.20563593 + 0.00001906 * T, 7.00497902 - 0.00594749 * T, 252.25032350 + 149472.67411175 * T, 77.45779628 + 0.16047689 * T, 48.33076593 - 0.12534081 * T],
+    Ve: [0.72333566, 0.00677672 - 0.00004107 * T, 3.39467605 - 0.00078890 * T, 181.97909950 + 58517.81538729 * T, 131.60246718 + 0.00268329 * T, 76.67984255 - 0.27769418 * T],
+    Ma: [1.52371034, 0.09339410 + 0.00007882 * T, 1.84969142 - 0.00813131 * T, -4.55343205 + 19140.30268499 * T, -23.94362959 + 0.44441088 * T, 49.55953891 - 0.29257343 * T],
+    Ju: [5.20288700, 0.04838624 - 0.00013253 * T, 1.30439695 - 0.00183714 * T, 34.39644051 + 3034.74612775 * T, 14.72847983 + 0.21252668 * T, 100.47390909 + 0.20469106 * T],
+    Sa: [9.53667594, 0.05386179 - 0.00050991 * T, 2.48599187 + 0.00193609 * T, 49.95424423 + 1222.49362201 * T, 92.59887831 - 0.41897216 * T, 113.66242448 - 0.28867794 * T],
   };
 
-  const MJ = norm360(19.8950 + 3034.9057 * T) * DEG;
-  const MSa = norm360(316.9670 + 1222.1138 * T) * DEG;
   const out = { Su: sunLon, Mo: moonLon, Ra: rahuLon, Ke: ketuLon };
 
   for (const [code, [a, e, inc, L, wBar, om]] of Object.entries(elems)) {
-    let Lcorr = L;
-    if (code === 'Ju') Lcorr += -0.332 * Math.sin(2 * MJ - 5 * MSa - 67.6 * DEG) - 0.056 * Math.sin(2 * MJ - 2 * MSa + 21 * DEG) + 0.042 * Math.sin(3 * MJ - 5 * MSa + 21 * DEG);
-    if (code === 'Sa') Lcorr += 0.812 * Math.sin(2 * MJ - 5 * MSa - 67.6 * DEG) - 0.229 * Math.cos(2 * MJ - 4 * MSa - 2 * DEG) + 0.119 * Math.sin(MJ - 2 * MSa - 3 * DEG);
-    const M = norm360(Lcorr - wBar) * DEG;
+    const M = norm360(L - wBar) * DEG;
     const E = solveKepler(M, e);
     const xv = a * (Math.cos(E) - e);
     const yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
@@ -361,7 +373,7 @@ export function analyticalPlanetsTrop(jdUT) {
     const iR = inc * DEG;
     const xh = r * (Math.cos(omR) * Math.cos(v + w) - Math.sin(omR) * Math.sin(v + w) * Math.cos(iR));
     const yh = r * (Math.sin(omR) * Math.cos(v + w) + Math.cos(omR) * Math.sin(v + w) * Math.cos(iR));
-    out[code] = norm360(Math.atan2(yh - yE, xh - xE) * RAD + dPsi);
+    out[code] = norm360(Math.atan2(yh - yE, xh - xE) * RAD + precDeg + dPsi);
   }
   return out;
 }

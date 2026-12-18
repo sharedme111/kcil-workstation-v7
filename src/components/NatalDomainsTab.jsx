@@ -315,7 +315,8 @@ export default function NatalDomainsTab({
                   <div><b>Classified Lifespan Tier:</b> <span className="font-extrabold text-indigo-500">{longevityData.tier}</span></div>
                   <div><b>Asc Modality:</b> {longevityData.modality} • <b>Badhaka:</b> H{longevityData.badhaka} • <b>Life Houses:</b> [{longevityData.lifeHouses.join(',')}] • <b>Maraka:</b> [{longevityData.marakaHouses.join(',')}]</div>
                   <div><b>Asc SSL ({longevityData.ascSSL}):</b> <StatusBadge status={longevityData.ascLife.status} dark={darkMode} /> • <b>3rd SSL ({longevityData.c3SSL}):</b> <StatusBadge status={longevityData.c3Life.status} dark={darkMode} /> • <b>8th SSL ({longevityData.c8SSL}):</b> <StatusBadge status={longevityData.c8Life.status} dark={darkMode} /></div>
-                  <div><b>Infant Mortality Rule (Birth {longevityData.birthDasha}):</b> <StatusBadge status={longevityData.infantMortalityRisk ? 'DENIED' : 'PASS'} dark={darkMode} /> • <b>Violent Sign Unnatural Flag:</b> {longevityData.unnaturalDeathFlag ? 'ALERT' : 'Clear'}</div>
+                  <div><b>Infant Mortality Rule (Birth {longevityData.birthDasha}):</b> <StatusBadge status={longevityData.infantMortalityRisk ? 'DENIED' : 'PASS'} dark={darkMode} /> • <b>Unnatural Flag:</b> {longevityData.unnaturalDeathFlag ? 'ALERT' : 'Clear'}</div>
+                  <div><b>Suicide Promise (L9 Dual-Cusp):</b> {longevityData.suicidePromise ? 'ALERT' : 'Clear'} • <b>Attempt Signature (12→8):</b> {longevityData.suicideAttemptFlag ? 'Flag' : 'Clear'}</div>
                 </div>
                 <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
                   <div className="font-bold">Cause / Mode of Death Reference (8th SSL Chain):</div>
@@ -340,8 +341,10 @@ export default function NatalDomainsTab({
                     <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.undiagnosedFlag ? 'border-fuchsia-500 text-fuchsia-600' : subCardCls}`}>Ra/Ke Undiagnosed: {diseaseData.undiagnosedFlag ? 'YES' : 'No'}</span>
                     {practitionerMode ? (
                       <>
-                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.bloodDiseaseFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Blood (5/11 Inv/Com→6,8): {diseaseData.bloodDiseaseFlag ? 'FLAG' : 'Clear'}</span>
-                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.cancerFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Cancer Sig (AscSick+6,8,12+Ra/Ju): {diseaseData.cancerFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.bloodDiseaseFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Blood (5/11→6,8): {diseaseData.bloodDiseaseFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.cancerFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Cancer Sig (Strict 6,8,12): {diseaseData.cancerFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.organTransplantFlag ? 'border-amber-500 text-amber-600' : subCardCls}`}>Organ Transplant (9th→6/8/12): {diseaseData.organTransplantFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.congenitalDefectFlag ? 'border-fuchsia-500 text-fuchsia-600' : subCardCls}`}>Congenital Defect (Asc→12): {diseaseData.congenitalDefectFlag ? 'FLAG' : 'Clear'}</span>
                       </>
                     ) : (
                       <span className={`px-2 py-1 rounded-lg border ${subCardCls}`}>Severe Clinical Flags: Locked (Research Mode)</span>

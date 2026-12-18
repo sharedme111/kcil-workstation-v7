@@ -605,3 +605,69 @@ export function ManualOverrideDrawer({ show, onClose, chart, draft, setDraft, on
     </div>
   );
 }
+
+
+// v7.7 Stage 2: "Show the Work" Collapsible Chain Inspector
+// Displays exact Star/PS -> Sub -> SSL houses, 3-identity Rahu/Ketu profiles, and PS / Bunching / Virtual SSL / Node Bhava Proxy pills!
+export function ChainInspector({ label, planet, evalResult, chart, kc, virtualList = [], darkMode = false }) {
+  const [open, setOpen] = useState(false);
+  const { subCardCls, mutedCls } = getThemeTokens(darkMode);
+  if (!planet || !kc?.analysis?.[planet]) return null;
+  const a = kc.analysis[planet];
+  const pd = chart?.planets?.[planet];
+  const hasNodeProxy = (a.bhavasEffective?.length || 0) > 1;
+  const virtualPassList = (virtualList || []).filter((v) => v.pass);
+
+  return (
+    <div className={`rounded-xl border p-2.5 text-[11px] ${subCardCls}`}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold">{label} ({planet})</span>
+          {a.hasPS && <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500 font-bold text-[10px]">PS</span>}
+          {a.isBunched && <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold text-[10px]">Bunched→{a.effectiveSub}</span>}
+          {hasNodeProxy && <span className="px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300 font-bold text-[10px]">Ra/Ke Proxy Bh:[{a.bhavasEffective.join(',')}]</span>}
+          {virtualPassList.length > 0 && <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 font-bold text-[10px]">Virtual SSL: {virtualPassList.map((v) => v.planet).join(',')}</span>}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {evalResult && <StatusBadge status={evalResult.status} dark={darkMode} />}
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="text-[10px] font-bold text-indigo-500 hover:underline"
+          >
+            {open ? 'Hide Chain' : 'Show Work'}
+          </button>
+        </div>
+      </div>
+
+      <div className={`mt-1 font-mono text-[10px] ${mutedCls}`}>
+        Inv:[{a.inv.join(',')}] • Com:[{a.com.join(',')}] • End:[{a.end.join(',')}]
+      </div>
+
+      {open && pd && (
+        <div className={`mt-2 pt-2 border-t space-y-1.5 font-mono text-[10px] ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+          <div>
+            <b>Planetary Chain:</b> Sign:{pd.rl} → Star:<b>{pd.stl}</b> → Sub:<b>{pd.sl}</b>{a.isBunched ? ` (eff ${a.effectiveSub})` : ''} → SSL:<b>{pd.ssl}</b> • Bhava H{pd.bhava}
+          </div>
+          {a.hasPS && a.psReasons?.length > 0 && (
+            <div className="text-indigo-500"><b>PS Trigger:</b> {a.psReasons.join(' | ')}</div>
+          )}
+          {evalResult?.profiles?.length > 0 && (
+            <div className="space-y-1">
+              <div className="font-bold opacity-80">Evaluated Identity Profile(s):</div>
+              {evalResult.profiles.map((pr, idx) => (
+                <div key={`${pr.identity}-${idx}`} className={`p-1.5 rounded border ${darkMode ? 'border-slate-700 bg-slate-900/50' : 'border-slate-200 bg-white'}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span><b>As {pr.identity}</b>: Inv+[{pr.invPos.join(',')}] → Com+[{pr.comPos.join(',')}] {pr.comNeg.length ? `Com-[${pr.comNeg.join(',')}]` : ''} → End+[{pr.endPos.join(',')}]</span>
+                    <StatusBadge status={pr.status} dark={darkMode} />
+                  </div>
+                  {pr.notes?.length > 0 && <div className="text-[9px] opacity-80 mt-0.5">{pr.notes.join(' • ')}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
