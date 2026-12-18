@@ -270,21 +270,36 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
   const endStr = endDateObj.toISOString().slice(0, 10);
   const wA = enumerateQualifyingWindows(chartA, kcA, marEv, startStr, endStr, dashaYearDays, 60);
   const wB = enumerateQualifyingWindows(chartB, kcB, marEv, startStr, endStr, dashaYearDays, 60);
+  // v7.9.2 BTC-22 Fix (True Astrology: Basic & Traditional Concepts Ch. 14 p. 251):
+  // Verify marriage-window Dasha lords of Native A match Birth RPs of Native B (and vice-versa) and prioritize RP-locked overlaps!
+  const rpSetA = new Set(rpsA);
+  const rpSetB = new Set(rpsB);
   const overlaps = [];
   for (const a of wA) {
     for (const b of wB) {
       const s = Math.max(a.startMs, b.startMs);
       const e = Math.min(a.endMs, b.endMs);
       if (e > s) {
+        const aMatchesB = [a.md, a.ad, a.pd].filter((p) => rpSetB.has(p));
+        const bMatchesA = [b.md, b.ad, b.pd].filter((p) => rpSetA.has(p));
+        const rpDashaLock = aMatchesB.length >= 1 && bMatchesA.length >= 1;
+        const strongRpDashaLock = aMatchesB.length >= 2 && bMatchesA.length >= 2;
         overlaps.push({
           startStr: new Date(s).toISOString().slice(0, 10),
           endStr: new Date(e).toISOString().slice(0, 10),
           dashaA: `${a.md}-${a.ad}-${a.pd}`,
           dashaB: `${b.md}-${b.ad}-${b.pd}`,
+          rpDashaLock,
+          strongRpDashaLock,
+          rpLockScore: aMatchesB.length + bMatchesA.length,
         });
       }
     }
   }
+  overlaps.sort((x, y) => (Number(y.strongRpDashaLock) - Number(x.strongRpDashaLock))
+    || (Number(y.rpDashaLock) - Number(x.rpDashaLock))
+    || (y.rpLockScore - x.rpLockScore));
+  const rpLockedOverlaps = overlaps.filter((o) => o.rpDashaLock).length;
   const step7 = overlaps.length > 0;
   const passedCount = [step1, step2, step3, step4, step5, step6, step7].filter(Boolean).length;
 
@@ -296,6 +311,7 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
     aPartnerLifeGuard, bPartnerLifeGuard,
     progenyCuspA: 5,
     progenyCuspB: 5,
+    rpLockedOverlaps,
     overlaps: overlaps.slice(0, 8),
   };
 }

@@ -73,3 +73,11 @@ Pure accuracy & rule-compliance hardening release resolving all 14 bugs (5 Criti
 - **V-04 (`TimingTab.jsx`):** Wired `buildEventCastBirth()` into Dasha Explorer & Blind Chart Elimination, hoisted the single transit `castChart()` outside `.map()`, and switched Blind Elimination to shared `evaluateDashaTriplet()`.
 - **V-05, V-07, V-08, V-09 (`App.jsx`, `BtrTab.jsx`, `MatchHoraryTab.jsx`, `ui.jsx`):** Tracked `originalDob` alongside `originalTob` for midnight-safe restore, added `tzName`/`tzOverride` to stale-result clear effects, added custom IANA `<option>` fallback & Horary `"Match Client Birth Place"`, fixed midnight BTR table keys/date badges, validated imported JSON charts, and revoked Blob download URLs.
 - **V-06 & V-11 (`index.html`, `package.json`, `NatalDomainsTab.jsx`, `guidance.js`, tests):** Hardened `usedMoshier` test, synced all UI/guidance labels to `v7.9.1` / `125` topics / `4-Gate Zero-Longevity`, removed stale `AM/PM Band` text, and pruned all 8 unused test imports.
+
+## v7.9.2 — *True Astrology: Basic & Traditional Concepts* Audit Upgrades (`BTC-05`, `BTC-08`, `BTC-09`, `BTC-12`, `BTC-22`, `BTC-26`)
+
+- **BTC-22 (`horaryMatch.js`, `MatchHoraryTab.jsx`):** Added Partner-Birth-RP Dasha Lock (`rpDashaLock`, `strongRpDashaLock`, `rpLockScore`) to Matchmaking Step 7 overlaps per Ch. 14 p. 251, sorting and highlighting RP-locked marriage windows (`★RP` / `•RP`).
+- **BTC-08 (`swissWasm.js`):** Added configurable `sunriseMode` (`'upper_limb'` default matching *Kalamsa* software headers within `1–6s`, plus `'disc_center'` via `SE_BIT_DISC_CENTER` / `90.567°` per Ch. 4 pp. 64 & 71).
+- **BTC-12 & BTC-26 (`cusps.js`, `NatalDomainsTab.jsx`):** Added Nakshatra `pada` (`1–4`), exact `navDeg = (deg * 9) % 360`, and True Navamsa (`Table 18A` & `Table 18B`) columns to both the 12 Placidus Cusps and 9 Planets tables, plus Moon/Asc Nakshatra+Pada display.
+- **BTC-09 / AI-BTC-02 (`ChartsSvg.jsx`, `NatalDomainsTab.jsx`):** Added a shared **`Bhava | Rashi`** toggle supporting both North Indian and South Indian chart SVGs.
+- **BTC-05 (`constants.js`) & Tests (`tests/v792BasicTraditionalAudit.test.js`):** Documented `CLASSICAL_VIOLENT_SIGNS` (`['Ari', 'Sco']`, BTC p. 27) alongside `VIOLENT_SIGNS` (*YTH* p. 395) and added regression tests verifying Table 18A/18B, disc-center sunrise, and Step 7 RP-Dasha Lock.

@@ -34,7 +34,9 @@ export const SIGNS = [
   { name: 'Pisces', short: 'Pis', lord: 'Ju', modality: 'Common', element: 'Water', gender: 'F', violent: false },
 ];
 
+// YTH Ch. 6 p. 395 6-sign Unnatural-Death list (Ari, Tau, Leo, Sco, Sag, Cap) vs BTC Ch. 3 p. 27 classical 2-sign Violent list (Ari, Sco)
 export const VIOLENT_SIGNS = SIGNS.filter((s) => s.violent).map((s) => s.short);
+export const CLASSICAL_VIOLENT_SIGNS = ['Ari', 'Sco'];
 
 export const BADHAKA = {
   Movable: 11,

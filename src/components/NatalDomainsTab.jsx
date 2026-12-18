@@ -20,6 +20,7 @@ export default function NatalDomainsTab({
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const [chartMode, setChartMode] = useState('bhava');
   const [matrixQuery, setMatrixQuery] = useState('');
   const [matrixHouse, setMatrixHouse] = useState('ALL');
   const [promisedOnly, setPromisedOnly] = useState(false);
@@ -66,16 +67,21 @@ export default function NatalDomainsTab({
         <div className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className={`lg:col-span-4 rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <h3 className="font-extrabold text-sm">Chart Diagram</h3>
                 <div className="flex gap-1">
+                  <button type="button" onClick={() => setChartMode('bhava')} className={`px-2 py-1 rounded-lg border ${chartMode === 'bhava' ? 'bg-emerald-600 text-white border-emerald-600' : btnSoftCls}`}>Bhava</button>
+                  <button type="button" onClick={() => setChartMode('rashi')} className={`px-2 py-1 rounded-lg border ${chartMode === 'rashi' ? 'bg-emerald-600 text-white border-emerald-600' : btnSoftCls}`}>Rashi</button>
                   <button type="button" onClick={() => setChartStyle('north')} className={`px-2 py-1 rounded-lg border ${chartStyle === 'north' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>North</button>
                   <button type="button" onClick={() => setChartStyle('south')} className={`px-2 py-1 rounded-lg border ${chartStyle === 'south' ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>South</button>
                 </div>
               </div>
-              {chartStyle === 'north' ? <NorthIndianChartSVG chart={chart} dark={darkMode} /> : <SouthIndianChartSVG chart={chart} dark={darkMode} />}
-              <div className={`text-[11px] font-mono text-center ${mutedCls}`}>
-                Ayanamsa: {chart.ayanDMS} • GeoLat: {chart.geoLat.toFixed(4)}° • {chart.houseSystem}
+              {chartStyle === 'north'
+                ? <NorthIndianChartSVG chart={chart} dark={darkMode} mode={chartMode} />
+                : <SouthIndianChartSVG chart={chart} dark={darkMode} mode={chartMode} />}
+              <div className={`text-[11px] font-mono text-center space-y-0.5 ${mutedCls}`}>
+                <div>Ayanamsa: {chart.ayanDMS} • GeoLat: {chart.geoLat.toFixed(4)}° • {chart.houseSystem}</div>
+                <div>Moon: <b>{chart.planets.Mo.nak} P{chart.planets.Mo.pada}</b> • Asc: <b>{chart.cusps[0].nak} P{chart.cusps[0].pada}</b></div>
               </div>
             </div>
 
@@ -84,7 +90,7 @@ export default function NatalDomainsTab({
               <table className="w-full text-left border-collapse font-mono text-[11px]">
                 <thead>
                   <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                    <th className="py-1.5">Cusp</th><th>Sign &amp; DMS</th><th><InfoTip label="RL" tip="Sign Lord (broadest layer)" /></th><th><InfoTip label="StL" tip="Star Lord (Involvement)" /></th><th><InfoTip label="SL" tip="Sub Lord (Commitment)" /></th><th><InfoTip label="SSL" tip="Sub-Sub Lord — final decision-maker in KCIL" /></th><th><InfoTip label="SukL" tip="5th level Sukshma Lord" /></th><th><InfoTip label="PraL" tip="6th level Prana Lord" /></th><th><InfoTip label="SS Arc%" tip="Position (0–100%) inside the Sub-Sub arc; used in BTR Gate 3 gender check" /></th>
+                    <th className="py-1.5">Cusp</th><th>Sign &amp; DMS</th><th><InfoTip label="RL" tip="Sign Lord (broadest layer)" /></th><th><InfoTip label="StL" tip="Star Lord (Involvement)" /></th><th><InfoTip label="SL" tip="Sub Lord (Commitment)" /></th><th><InfoTip label="SSL" tip="Sub-Sub Lord — final decision-maker in KCIL" /></th><th><InfoTip label="SukL" tip="5th level Sukshma Lord" /></th><th><InfoTip label="PraL" tip="6th level Prana Lord" /></th><th><InfoTip label="Nav (Qtr)" tip="True Navamsa Nakshatra Quarter (Basic & Traditional Concepts Ch. 18 Table 18B)" /></th><th><InfoTip label="SS Arc%" tip="Position (0–100%) inside the Sub-Sub arc; used in BTR Gate 3 gender check" /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -94,7 +100,7 @@ export default function NatalDomainsTab({
                       <td>{toSignDMS(c.deg)}</td>
                       <td>{c.rl}</td><td>{c.stl}</td><td>{c.sl}</td>
                       <td className="font-bold text-indigo-500">{c.ssl}</td>
-                      <td>{c.sukl}</td><td>{c.pral}</td><td>{c.ssArcPct}%</td>
+                      <td>{c.sukl}</td><td>{c.pral}</td><td>{c.navamsa ? `${c.navamsa.short}(${c.navamsa.lord})` : '—'}</td><td>{c.ssArcPct}%</td>
                     </tr>
                   ))}
                 </tbody>
@@ -107,7 +113,7 @@ export default function NatalDomainsTab({
             <table className="w-full text-left border-collapse font-mono text-[11px]">
               <thead>
                 <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
-                  <th className="py-1.5">Planet</th><th>Sign &amp; DMS</th><th><InfoTip label="Bhava" tip="Placidus house occupied by the planet" /></th><th>RL-StL-SL-SSL</th><th><InfoTip label="PS" tip="Positional Status (5 rules). Only PS planets include occupied Bhava at Sub/SSL levels (D1)." /></th><th><InfoTip label="Bunched" tip="When Star=Sub (or PS + Self=Sub), Commitment shifts to SSL." /></th><th><InfoTip label="Inv (Star)" tip="Involvement: houses linked via Star Lord (+ Self if PS)" /></th><th><InfoTip label="Com (Sub)" tip="Commitment: PS-gated houses linked via effective Sub Lord (D1)" /></th><th><InfoTip label="End (SSL)" tip="End Result: PS-gated houses linked via SSL (must hit ≥1 relevant cusp per D2)" /></th>
+                  <th className="py-1.5">Planet</th><th>Sign &amp; DMS</th><th><InfoTip label="Bhava" tip="Placidus house occupied by the planet" /></th><th><InfoTip label="Nav (Qtr)" tip="True Navamsa Nakshatra Quarter Sign & Lord (Basic & Traditional Concepts Ch. 18 Table 18A)" /></th><th>RL-StL-SL-SSL</th><th><InfoTip label="PS" tip="Positional Status (5 rules). Only PS planets include occupied Bhava at Sub/SSL levels." /></th><th><InfoTip label="Bunched" tip="When Star=Sub (or PS + Self=Sub), Commitment shifts to SSL." /></th><th><InfoTip label="Inv (Star)" tip="Involvement: houses linked via Star Lord (+ Self if PS)" /></th><th><InfoTip label="Com (Sub)" tip="Commitment: PS-gated houses linked via effective Sub Lord (D1)" /></th><th><InfoTip label="End (SSL)" tip="End Result: PS-gated houses linked via SSL (must hit ≥1 relevant cusp per D2)" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -129,6 +135,7 @@ export default function NatalDomainsTab({
                         </td>
                         <td>{toSignDMS(pd.deg)}</td>
                         <td>H{pd.bhava}</td>
+                        <td title={`${pd.nak} Pada ${pd.pada}`}>{pd.navamsa ? `${pd.navamsa.short}(${pd.navamsa.lord})` : '—'}</td>
                         <td>{pd.rl}-{pd.stl}-{pd.sl}-<b>{pd.ssl}</b></td>
                         <td title={a.psReasons.join('; ')}>{a.hasPS ? <span className="text-emerald-500 font-bold">YES</span> : 'NO'}</td>
                         <td>{a.isBunched ? <span className="text-amber-500 font-bold">→{a.effectiveSub}</span> : '—'}</td>
@@ -139,7 +146,7 @@ export default function NatalDomainsTab({
                       {isNode && expandedNodes[p] && a.identities.slice(1).map((rep) => (
                         <tr key={`${p}-${rep}`} className={darkMode ? 'bg-slate-800/40' : 'bg-indigo-50/40'}>
                           <td className="py-1 pl-4 text-indigo-500">↳ as {rep}</td>
-                          <td colSpan="5" className={mutedCls}>Non-merged 3-planet identity ({p} representing {rep})</td>
+                          <td colSpan="6" className={mutedCls}>Non-merged 3-planet identity ({p} representing {rep})</td>
                           <td>[{kc.analysis[rep].inv.join(',')}]</td>
                           <td>[{kc.analysis[rep].com.join(',')}]</td>
                           <td>[{kc.analysis[rep].end.join(',')}]</td>

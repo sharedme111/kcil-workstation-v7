@@ -37,12 +37,17 @@ export function getSubdivisions(deg) {
   const sukD = drill(sslD.lord, sslD.offset, sslD.width);
   const praD = drill(sukD.lord, sukD.offset, sukD.width);
 
+  const pada = Math.min(4, Math.max(1, Math.floor((d - nakIdx * nakSpan) / (nakSpan / 4)) + 1));
+  const navamsa = getNavamsaSign(d);
+
   return {
     deg: d,
     signIdx,
     sign: SIGNS[signIdx].name,
     nakIdx,
     nak: NAKSHATRAS[nakIdx],
+    pada,
+    navamsa,
     rl,
     stl,
     sl: slD.lord,
@@ -74,12 +79,25 @@ export function getBadhakaHouse(ascSignIdx) {
   return BADHAKA[mod] || 11;
 }
 
+// v7.9.2 BTC-26 (True Astrology: Basic & Traditional Concepts Ch. 18 pp. 287-299):
+// True Navamsa = 3°20' Nakshatra Quarter (Sign, Lord, Pada 1-4, and exact Navamsa longitude (deg * 9) % 360)
 export function getNavamsaSign(deg) {
   const d = norm360(deg);
   const navSpan = 30 / 9; // 3°20'
   const navGlobalIdx = Math.floor(d / navSpan);
   const signIdx = navGlobalIdx % 12;
-  return { signIdx, sign: SIGNS[signIdx].name, short: SIGNS[signIdx].short, lord: SIGNS[signIdx].lord };
+  const pada = (navGlobalIdx % 4) + 1;
+  const navDeg = norm360(d * 9);
+  const navDegInSign = Number((navDeg % 30).toFixed(4));
+  return {
+    signIdx,
+    sign: SIGNS[signIdx].name,
+    short: SIGNS[signIdx].short,
+    lord: SIGNS[signIdx].lord,
+    pada,
+    navDeg,
+    navDegInSign,
+  };
 }
 
 export function castChart(birth, opts = {}) {

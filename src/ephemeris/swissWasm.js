@@ -242,15 +242,17 @@ export function computeKhullarAyanamsa(utcDate, mode = 'hourly', localDob = null
   return (50.2388475 / 3600) * ((yr - 292) + (261 / 365) + dayPart);
 }
 
-// v7.9 BUG-12 Fix: SwissEph rise_trans() sunrise when available, with leap-year-aware NOAA fallback
-export function computeSunriseLocalMinutes(dob, lat, lon, tzOffsetHours) {
+// v7.9.2 BTC-08 Fix: Supports both 'upper_limb' (default — matches Kalamsa software headers within 1-6s)
+// and 'disc_center' (SE_BIT_DISC_CENTER / 90.567° per True Astrology: Basic & Traditional Concepts Ch. 4 pp. 64, 71)
+export function computeSunriseLocalMinutes(dob, lat, lon, tzOffsetHours, sunriseMode = 'upper_limb') {
   if (!dob || lat === undefined || lon === undefined) return 360;
   const [y, m, d] = dob.split('-').map(Number);
+  const useDiscCenter = sunriseMode === 'disc_center';
   if (isSwissEphReady() && typeof sweInstance?.rise_trans === 'function') {
     try {
       const midnightUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0) - Number(tzOffsetHours) * 3600000;
       const jdMidnight = midnightUtcMs / 86400000 + 2440587.5;
-      const calcRise = sweInstance.SE_CALC_RISE ?? 1;
+      const calcRise = (sweInstance.SE_CALC_RISE ?? 1) | (useDiscCenter ? (sweInstance.SE_BIT_DISC_CENTER ?? 256) : 0);
       const res = sweInstance.rise_trans(jdMidnight, sweInstance.SE_SUN, '', sweInstance.SEFLG_SWIEPH, calcRise, [Number(lon), Number(lat), 0], 1013.25, 15);
       const jdRise = typeof res === 'number' ? res : (Array.isArray(res) ? res[0] : res?.transitTime);
       if (typeof jdRise === 'number' && jdRise > jdMidnight && jdRise < jdMidnight + 1.0) {
@@ -280,8 +282,9 @@ export function computeSunriseLocalMinutes(dob, lat, lon, tzOffsetHours) {
     - 0.002697 * Math.cos(3 * gamma)
     + 0.00148 * Math.sin(3 * gamma);
   const latR = Number(lat) * DEG;
+  const zenithDeg = useDiscCenter ? 90.567 : 90.833;
   const cosHa = Math.max(-0.9999, Math.min(0.9999,
-    (Math.cos(90.833 * DEG) / (Math.cos(latR) * Math.cos(decl))) - Math.tan(latR) * Math.tan(decl)
+    (Math.cos(zenithDeg * DEG) / (Math.cos(latR) * Math.cos(decl))) - Math.tan(latR) * Math.tan(decl)
   ));
   const ha = Math.acos(cosHa) * RAD;
   return 720.0 - 4.0 * (Number(lon) + ha) - eqtime + Number(tzOffsetHours) * 60.0;

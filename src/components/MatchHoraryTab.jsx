@@ -189,14 +189,24 @@ export default function MatchHoraryTab({
           </div>
           <div className={`p-3 rounded-xl border space-y-1.5 ${subCardCls}`}>
             <div className="flex items-center justify-between">
-              <b>Step 7 — 5-Yr Synchronized Marriage MD–AD–PD Overlaps ({matchRes.overlaps.length})</b>
+              <b>Step 7 — 5-Yr Synchronized Marriage MD–AD–PD Overlaps ({matchRes.overlaps.length} • {matchRes.rpLockedOverlaps || 0} Partner-RP Locked)</b>
               <StatusBadge status={matchRes.step7 ? 'PASS' : 'FAIL'} dark={darkMode} />
             </div>
             {matchRes.overlaps.length > 0 && (
               <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
                 {matchRes.overlaps.map((o, i) => (
-                  <span key={i} className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20">
-                    {o.startStr}→{o.endStr} (A:{o.dashaA} | B:{o.dashaB})
+                  <span
+                    key={i}
+                    title={o.rpDashaLock ? 'BTC Ch. 14 p. 251: Marriage Dasha lords match partner birth Ruling Planets' : 'Overlapping marriage window'}
+                    className={`px-2 py-0.5 rounded border ${
+                      o.strongRpDashaLock
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-bold'
+                        : o.rpDashaLock
+                          ? 'bg-cyan-500/10 border-cyan-500/30'
+                          : 'bg-indigo-500/10 border-indigo-500/20'
+                    }`}
+                  >
+                    {o.startStr}→{o.endStr} (A:{o.dashaA} | B:{o.dashaB}){o.strongRpDashaLock ? ' ★RP' : o.rpDashaLock ? ' •RP' : ''}
                   </span>
                 ))}
               </div>
