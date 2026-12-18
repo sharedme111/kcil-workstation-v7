@@ -11,7 +11,7 @@ export const QUICK_START_STEPS = [
   {
     step: 2,
     title: 'Check the Natal Promise',
-    short: 'Search any of the 125 life topics in plain English.',
+    short: 'Search any of the 126 life topics in plain English.',
     detail: 'Before asking "When?", KCIL always asks "Is it promised?" Green (DIRECT / INDIRECT) means yes; Amber (OBSTRUCTED) means with effort/delay; Red (DENIED) means blocked.',
   },
   {
@@ -125,7 +125,7 @@ export const STATUS_GUIDE = {
 export const GUIDE_CARDS = {
   overview: {
     headline: 'Your Starting Cockpit — See the Big Picture First',
-    whatItMeans: 'This dashboard checks whether the birth time is calibrated, shows what Dasha and Progressed Era are running today, and lets you search all 125 life topics in everyday words.',
+    whatItMeans: 'This dashboard checks whether the birth time is calibrated, shows what Dasha and Progressed Era are running today, and lets you search all 126 life topics in everyday words.',
     howToRead: [
       'Check the BTR Readiness Coach on the right first — aim for 4/5 or 5/5 gates before trusting exact calendar dates.',
       'Type any goal (like "marriage", "job", "house", or "foreign") in Smart Event Search to see its instant Natal Promise badge.',
@@ -134,14 +134,14 @@ export const GUIDE_CARDS = {
     keyTerms: ['The 4 Timing Clocks', 'Natal Promise Gate', '5 Mandatory BTR Gates (D12)', '1–2193 Sub-Sub Horary'],
   },
   'timing:finder': {
-    headline: '6-Stage Exact Date & Time Funnel (Promise → Year → Day → Hour)',
-    whatItMeans: 'S.P. Khullar never predicts from just one factor. This screen narrows an event step by step across 4 independent clocks until only the exact matching days and clock hours remain.',
+    headline: 'v8.0 6-Stage Exact Date & Time Funnel + Multi-Clock Convergence Ranker',
+    whatItMeans: 'S.P. Khullar never predicts from one clock alone. v8.0 automatically scores every qualifying window across Stage 2 Progressed Era, Stage 3 Dasha, Stage 4 Recast Progressed Lock, Stage 5 Transit Pulse, and optional Lesson 14 Live Ruling Planets—then narrows into Sookshma (SD) day-bands and 1–2 minute bounded Event Lagna clock slots.',
     howToRead: [
-      'Stage 1 (Promise): Confirm the event is DIRECT, INDIRECT, or OBSTRUCTED (not DENIED). Check any D7 Bracketed Cusps if shown.',
-      'Stage 3 (Dasha Windows): Pick a qualifying MD–AD–PD date range from the left list — the app automatically filters by Rule 10, D8 Node Alignment, and D9 Repetition.',
-      'Stages 4–6 (Right panel): Verify the Recast Progressed Chart (Stage 4), then click "Run Stages 5 & 6" to find strict Transit-locked days and 24-hour Event Lagna clock windows.',
+      'Top Bar Controls: Choose the Target Event (126 topics), Relative Perspective (Self H1, Father H9, Mother H4, Spouse H7, Child H5, Siblings H3/H11), Event City (for accurate transit/Lagna), and optional Live Ruling Planets confirmation.',
+      'Stage 1 Gate & Top 3 Bounded Windows: If Stage 1 is DENIED, timing is suppressed by default (per S.P. Khullar’s rule: never time an unpromised event). Otherwise, the Top 3 Convergence Windows rank your highest-probability date ranges automatically.',
+      'Stages 4–6 (Right Panel): Click any window to inspect all 9 Sookshma (SD) day-bands (which separate two events inside the same Antara), full-window ranked Transit days (using 8th SSL locks for all death events), and 1–2 min contiguous Event Ascendant + Prana clock windows.',
     ],
-    keyTerms: ['The 4 Timing Clocks', 'Rule 10 & Frequency Rule', 'Recast Progressed Chart (G3)', 'Lesson 11 Transit Cascade (D5/G2)'],
+    keyTerms: ['Multi-Clock Convergence Ranker', 'Sookshma (SD) & Prana (PrD) Narrowing', 'Relative-House Rotation (Father/Mother/Spouse)', 'The 4 Timing Clocks', 'Recast Progressed Chart (G3)', 'Lesson 11 Transit Cascade (D5/G2)'],
   },
   'timing:dasha': {
     headline: '5-Level Vimshottari Dasha Inspector (MD → AD → PD → SD → PrD)',
@@ -183,8 +183,8 @@ export const GUIDE_CARDS = {
     keyTerms: ['Golden Rule 6 (1,3,5,9,11 vs 4,7,8,12)', 'Involvement → Commitment → End', 'RL – StL – SL – SSL (6 Levels)'],
   },
   'natal:matrix': {
-    headline: 'Complete 125-Event Appendix B Promise Scanner',
-    whatItMeans: 'Scans the entire chart at once across all 125 queries from S.P. Khullar’s Appendix B and Kalamsa chapters, showing which life areas are promised, delayed, or denied.',
+    headline: 'Complete 126-Event Appendix B Promise Scanner',
+    whatItMeans: 'Scans the entire chart at once across all 126 queries from S.P. Khullar’s Appendix B and Kalamsa chapters, showing which life areas are promised, delayed, or denied.',
     howToRead: [
       'Use the search box or House filter (H1–H12) to quickly zoom into Career, Marriage, Health, Finance, Travel, or Legal matters.',
       'Pri = Primary cusp, Sup = Supporting cusps, Brk = Bracketed cusps (D7), Adv = Derived Adverse cusps.',
@@ -236,19 +236,19 @@ export const GUIDE_CARDS = {
     whatItMeans: 'Before trusting any exact prediction, verify that the birth time passes S.P. Khullar’s 5 built-in birth-time checks (Lesson 13) and family Genetical Connections. You can nudge birth time ±1s / ±10s in the top bar and watch the gates update live.',
     howToRead: [
       'Left panel: All 5 gates should ideally pass (or at least 4/5 with Gate 2 Asc SSL ↔ Moon StL and Gate 3 Gender Arc matching).',
-      'Right panel: Live 6-Level Ruling Planets (RPs) for the current moment, ranked strongest (SSSS) to weakest (RL), including Indirect RPs and K.P. 1st-School Retrograde notes (ignored by Khullar).',
-      'Bottom panel: Cross-check family Moon Stars directly against Cusps 3, 4, 5, 7, 9, and 11 (or use the Quick Easy-Facts BTR tab to sweep ±15 minutes automatically from family birth dates).',
+      'Right panel: Live 6-Level Ruling Planets (RPs) ranked SSSS → RL, Indirect RPs, and the restored YTH Ch. 3 p. 90 AM/PM Time-of-Day Band (Movable 00–08h, Fixed 08–16h, Common 16–24h).',
+      'Bottom panel: Cross-check family Moon Stars directly against Cusps 3, 4, 5, 7, 9, and 11 (or use Quick Easy-Facts BTR to sweep ±15 minutes automatically from family birth dates).',
     ],
     keyTerms: ['5 Mandatory BTR Gates (D12)', 'Genetical Connections (Family Moon Stars)', 'Full Planet Relationship (D4)', 'Ruling Planets & Retrograde Caution (D13)'],
   },
   'btr:calib': {
-    headline: '5-Clock Multi-Event Birth Time Calibration Sweep (G4)',
-    whatItMeans: 'Not sure of your exact birth second? Enter 2–5 past life events with known dates, and this tool tests nearby birth times (±2 minutes) across Promise, Dasha, Progressed Chart, and Transit.',
+    headline: '5-Clock Multi-Event Birth Time Calibration Sweep (3-Tier Precision up to 1s Prana)',
+    whatItMeans: 'Lock in your exact birth second using 2–5 known past milestones. v8.0 supports 3 precision passes (±2m/15s coarse → ±60s/5s medium → ±15s/1s Prana fine pass) plus optional Event Time and Event City for each milestone.',
     howToRead: [
-      'Add known past milestones (marriage, first job, surgery, foreign trip, etc.) using the form below.',
-      'Click "Run 5-Clock Sweep", look for rows with 5/5 BTR and the highest Events Passed score, then click "Apply" to lock in that rectified birth second.',
+      'Add 2–5 known past milestones (and optionally their exact HH:MM:SS time & Event City when known). Mark 1 event as Holdout (Blind) to prevent overfitting.',
+      'Start with ±2 min (15s) to locate the right minute, click Apply on the top row, then switch to ±15 sec (1s Prana Fine Pass) to verify Sookshma & Prana alignment to the exact second.',
     ],
-    keyTerms: ['5-Clock Calibration Sweep (G4)', '5 Mandatory BTR Gates (D12)', 'The 4 Timing Clocks'],
+    keyTerms: ['5-Clock Calibration Sweep (G4)', 'Sookshma (SD) & Prana (PrD) Narrowing', '5 Mandatory BTR Gates (D12)', 'The 4 Timing Clocks'],
   },
   'btr:tattva': {
     headline: '24-Hour Birth-Day Moon Table & Daily Sunrise Tattva Estimate',
@@ -366,7 +366,7 @@ export const KCIL_CONCEPTS = [
     tag: 'Catalog Transparency',
     simple: 'Every life event has Primary + Supporting houses (from Appendix B), plus Derived Adverse houses (which oppose it) and a Frequency tag (Rare, Moderate, or Common).',
     analogy: 'Winning a match (Primary + Supporting) vs scoring an own-goal (Adverse). Rare events like marriage need stronger permission than common ones like short trips.',
-    howAppUses: 'Used across all 125 Appendix B queries to keep promise checks honest and transparent.',
+    howAppUses: 'Used across all 126 Appendix B queries to keep promise checks honest and transparent.',
     example: 'Marriage: Primary 7, Supporting [5, 11], Derived Adverse [4, 6, 10, 12].',
   },
 
@@ -442,7 +442,7 @@ export const KCIL_CONCEPTS = [
     tag: 'Golden Rule 1',
     simple: 'No event can happen in life—no matter how good the Dasha or Transit looks—unless both the Ascendant SSL (you) and the Primary Cusp SSL (the event) allow it.',
     analogy: 'You cannot withdraw cash from an ATM if your bank account balance is zero, no matter how many times you swipe the card.',
-    howAppUses: 'Stage 1 of Exact Timing and the verdict badges on Smart Overview & All-125 Matrix.',
+    howAppUses: 'Stage 1 of Exact Timing and the verdict badges on Smart Overview & All-126 Matrix.',
     example: 'For Marriage, the app tests both the 1st Cusp SSL and 7th Cusp SSL against houses 7, 5, 11 vs 4, 6, 10, 12.',
   },
   {
@@ -617,7 +617,7 @@ export const KCIL_CONCEPTS = [
     tag: 'YTH Ch. 3 & 5',
     simple: 'The planets ruling the exact moment of judgment (Ascendant, Moon, Sun, Day Lord), ranked strongest (SSSS) to weakest (RL). Planets sitting in a direct RP’s Star/Sub/SSL also qualify indirectly; retrograde RPs are flagged with caution.',
     analogy: 'Like checking who is "on duty" at the control tower right now to help narrow down uncertain birth times or event windows.',
-    howAppUses: 'Live in Rectification (BTR) with a "Now" refresh button, separate 6-level RP(Asc) & RP(Moon), Indirect RPs, and K.P. 1st-School Retrograde notes.',
+    howAppUses: 'Live in Rectification (BTR) with separate 6-level RP(Asc) & RP(Moon), Indirect RPs, YTH Ch. 3 p. 90 AM/PM Time-of-Day Band, and an optional L14 confirmation toggle inside Exact Timing.',
     example: 'If Mercury is currently retrograde and appears as an RP, an amber Retrograde RP Caution warns you to double-check it.',
   },
   {
@@ -734,7 +734,7 @@ export const KCIL_CONCEPTS = [
     term: 'What Is Active Right Now? (Reverse Scan)',
     category: 'timing',
     tag: 'Consultation View',
-    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 125 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
+    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 126 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
     analogy: 'Like opening a daily dashboard that highlights what is actually on your schedule this month instead of searching every page of a diary one by one.',
     howAppUses: 'Displayed right at the top of Smart Overview; click any Opportunity or Caution to jump directly into its 6-Stage Exact Date Finder.',
     example: 'Shows up to 6 active Opportunities and 6 active Cautions with their Promise, AD, and PD verdicts.',
@@ -747,6 +747,33 @@ export const KCIL_CONCEPTS = [
     analogy: 'A lab safety shield: never flash scary alerts on an uncalibrated birth time, and always test your tuned birth second on one unseen event.',
     howAppUses: 'Toggle Practitioner Mode inside Natal & Domains → Domains; toggle Train/Holdout on any event inside BTR → 5-Clock Calibration.',
     example: 'Calibrate on Events 1 & 2 (Train), then check whether Event 3 (Holdout) passes blindly at the exact same birth second.',
+  },
+  {
+    term: 'Multi-Clock Convergence Ranker',
+    category: 'timing',
+    tag: 'v8.0 Synthesis Engine',
+    simple: 'Combines all 4 S.P. Khullar timing clocks (Macro Progressed Era, Dasha Joint Coverage, Recast Progressed Lock, Midpoint Transit Pulse) plus optional Live Ruling Planets into a single 0–100 score that surfaces the Top 3 bounded event windows automatically.',
+    analogy: 'Like checking weather radar, wind speed, barometric pressure, and satellite imagery together so the 2–3 real storm windows jump to the top instead of reading 40 equal-looking dates.',
+    howAppUses: 'Powers the Top 3 Bounded Windows spotlight and ranked Stage 3 window list inside Exact Timing → 6-Stage Exact Date & Time Finder.',
+    example: 'A window scoring 86/100 (PEAK) has Era Pass + Strong Dasha Coverage + Stage 4 Recast Progressed Lock + Transit Excitation aligned simultaneously.',
+  },
+  {
+    term: 'Sookshma (SD) & Prana (PrD) Narrowing',
+    category: 'timing',
+    tag: 'Kalamsa Ch. 14 & B1 L14',
+    simple: 'After narrowing to an Antara (PD, weeks/months), Sookshma (SD) narrows the timeline to exact days and Prana (PrD) narrows to exact hours—even separating two different events (like marriage and divorce) occurring inside the exact same Antara.',
+    analogy: 'If Mahadasha is the year and Antara is the month, Sookshma is the exact calendar week/day and Prana is the appointment slot on your watch.',
+    howAppUses: 'Displayed as the 9 Sookshma day-bands strip in Stage 5, weighted into Stage 5 daily scores, and strictly checked in Stage 6 1–2 minute bounded clock windows and 1-second BTR calibration.',
+    example: 'In Kalamsa Ch. 14 Ex 3 (Man 1962), both marriage (5 Dec) and divorce (22 Dec) fell in Me–Mo–Ve Antara, separated cleanly when Sookshma shifted from Moon (marriage) to Rahu (divorce).',
+  },
+  {
+    term: 'Relative-House Rotation (Father/Mother/Spouse)',
+    category: 'domains',
+    tag: 'YTH Ch. 6 & Kalamsa Ch. 14',
+    simple: 'To time an event for a family member from your own chart, rotate the chart so their cusp becomes House 1: Father (H9), Mother (H4), First Spouse (H7), First Child (H5), Younger Sibling (H3), or Elder Sibling (H11).',
+    analogy: 'Turning a floor plan around so you are standing in your father’s or spouse’s doorway before checking which rooms are 7th (marriage) or 8th (longevity/health) from them.',
+    howAppUses: 'Available as a 1-click Relative Perspective selector right inside Exact Timing (and Natal & Domains), automatically rotating Natal cusps, Bhavas, and Recast Progressed charts together.',
+    example: 'In YTH Ch. 6 (Madurai Twins), rotating to House 11 timed the elder twin sister’s marriage (13 Dec 2007) and rotating to House 9 timed the father’s death (22 Apr 2001).',
   },
 ];
 

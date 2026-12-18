@@ -1,4 +1,4 @@
-// v7.6 Audited 125-Query Catalog: Key to Learn Appendix B (pp. 277-283) + Kalamsa / YTH Supplemental Queries
+// v8.0 Audited 126-Query Catalog: Key to Learn Appendix B (pp. 277-283) + Kalamsa / YTH Supplemental Queries
 // Transparency Notes:
 // - Entries tagged `source: 'Appendix B'` match S.P. Khullar's Key to Learn Appendix B (pp. 277-283) Primary, Supporting & Bracketed cusps verbatim.
 // - Entries tagged `source: 'Kalamsa / YTH'` come from chapters in Kalamsa & Cuspal Interlinks or Your True Horoscope.
@@ -6,8 +6,8 @@
 // - `freq` represents Frequency Tier Mapping (Kalamsa Ch. 14 p. 308 & Key to Learn L14 p. 143).
 
 export const APPENDIX_B_META = {
-  totalQueries: 125,
-  title: 'Audited 125 Queries (Key to Learn Appendix B + Kalamsa / YTH)',
+  totalQueries: 126,
+  title: 'Audited 126 Queries (Key to Learn Appendix B + Kalamsa / YTH)',
   adverseNote: 'Derived Adverse Cusps (Golden Rule 6 & Kalamsa)',
   freqNote: 'Frequency Tier Mapping (Kalamsa Ch. 14 p. 308)',
 };
@@ -80,6 +80,7 @@ export const APPENDIX_B_EVENTS = [
 
   // ==================== House 6 (10) ====================
   { id: 'h6_job', house: 6, name: 'Getting a Job / Service', primary: 6, supporting: [2, 10, 11], bracketed: [], negation: [5, 8, 9, 12], freq: 'moderate', source: 'Kalamsa / YTH' },
+  { id: 'h6_job_change', house: 6, name: 'Change of Job / Switching Service (10th)', primary: 10, supporting: [2, 6, 11, 5, 9, 12], bracketed: [], negation: [8], freq: 'moderate', source: 'Kalamsa Ch. 11 & 14' },
   { id: 'h6_promise_loan', house: 6, name: 'Promise of Loan (Private / 6th)', primary: 6, supporting: [2, 11], bracketed: [], negation: [5, 8, 12], freq: 'common', source: 'Appendix B' },
   { id: 'h6_secret_partner', house: 6, name: 'Secret Activities of Partner', primary: 6, supporting: [5], bracketed: [], negation: [7, 11], inauspicious: true, freq: 'common', source: 'Appendix B' },
   { id: 'h6_competition', house: 6, name: 'Success in Competition', primary: 6, supporting: [1, 11], bracketed: [], negation: [5, 8, 9, 12], freq: 'common', source: 'Appendix B' },

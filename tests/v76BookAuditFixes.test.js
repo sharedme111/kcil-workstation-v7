@@ -189,8 +189,9 @@ describe('v7.6 Full 3-Book Audit Fixes (R-01 through R-41 & AI-01 through AI-10)
     const rp = computeLiveRulingPlanets(dishant, new Date('2026-12-17T12:00:00Z'), 'hourly');
     expect(rp.rpAscSeries).toHaveLength(6);
     expect(rp.rpMoonSeries).toHaveLength(6);
-    // v7.9 BUG-06 Fix: Unverified ampmBand removed (not in B1–B3); verify 2nd-School RP(Asc)/RP(Moon) & Day Lord note
-    expect(rp.ampmBand).toBeNull();
+    // v8.0 Restored (Your True Horoscope Ch. 3 p. 90): Star Lord of RP(Asc) SSL sign modality yields 8-hr AM/PM band
+    expect(typeof rp.ampmBand).toBe('string');
+    expect(rp.ampmBand).toMatch(/(00:00 to 08:00|08:00 to 16:00|16:00 to 24:00)/);
     expect(rp.dayLordNote).toContain('excluded');
 
     // R-39 Exception (Key to Learn Fig CS6 p. 189): Male born in Female Asc Sign (Virgo, signIdx=5) with SS Arc 3.23% (1st half),

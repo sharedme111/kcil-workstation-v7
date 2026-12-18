@@ -1,5 +1,5 @@
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { CITY_PRESETS, POLAR_CIRCLE_DEG, STORAGE_KEY_DRAFT } from '../ephemeris/constants.js';
+import { CITY_PRESETS, PLANET_NAMES, POLAR_CIRCLE_DEG, STORAGE_KEY_DRAFT } from '../ephemeris/constants.js';
 
 export const POPULAR_EVENT_IDS = [
   'h7_marriage',
@@ -392,4 +392,156 @@ export function loadActiveDraft(storage = typeof localStorage !== 'undefined' ? 
 export function clearActiveDraft(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   if (!storage) return;
   try { storage.removeItem(STORAGE_KEY_DRAFT); } catch { /* noop */ }
+}
+
+// =========================================================================
+// v8.1 Beginner-First Plain-English Helpers (Dates, 12h Clock, Planet Names, Status Labels & Timing Summary)
+// =========================================================================
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const PLAIN_STATUS_LABELS = {
+  DIRECT: 'Strong Yes',
+  INDIRECT: 'Yes (Indirect)',
+  PASS: 'Passed',
+  CO_RULER_PASS: 'Active Match',
+  SUPPORT: 'Supporting',
+  WEAK_PROMISE: 'Possible (With Effort)',
+  OBSTRUCTED: 'Yes (With Delay)',
+  MODERATE: 'Moderate',
+  CONTRADICTORY_NODE: 'Mixed Signal',
+  DENIED: 'Not Promised',
+  HIGH_RISK: 'High Caution',
+  CLEAR: 'Clear',
+  ASCENDANT: 'Depends on Topic',
+  NEUTRAL: 'Neutral',
+  FAIL: 'Not Active',
+};
+
+export function getPlainStatusLabel(status) {
+  return PLAIN_STATUS_LABELS[status] || status;
+}
+
+export function formatPlanetName(code) {
+  return PLANET_NAMES[code] || code;
+}
+
+export function formatPlanetChain(codes = [], sep = ' – ') {
+  return (codes || []).filter(Boolean).map((c) => PLANET_NAMES[c] || c).join(sep);
+}
+
+export function formatFriendlyDate(dateStr) {
+  if (!isValidDateStr(dateStr)) return dateStr || '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return `${SHORT_MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+export function formatFriendlyDateRange(startStr, endStr) {
+  if (!isValidDateStr(startStr) || !isValidDateStr(endStr)) return `${startStr || ''} – ${endStr || ''}`;
+  const [y1, m1, d1] = startStr.split('-').map(Number);
+  const [y2, m2, d2] = endStr.split('-').map(Number);
+  if (y1 === y2 && m1 === m2 && d1 === d2) return `${SHORT_MONTHS[m1 - 1]} ${d1}, ${y1}`;
+  if (y1 === y2) return `${SHORT_MONTHS[m1 - 1]} ${d1} – ${SHORT_MONTHS[m2 - 1]} ${d2}, ${y1}`;
+  return `${SHORT_MONTHS[m1 - 1]} ${d1}, ${y1} – ${SHORT_MONTHS[m2 - 1]} ${d2}, ${y2}`;
+}
+
+export function formatFriendlyTime12h(timeStr) {
+  if (!timeStr) return '';
+  const m = String(timeStr).match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return timeStr;
+  let hh = Number(m[1]);
+  const mm = m[2];
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+  return `${hh}:${mm} ${suffix}`;
+}
+
+export function formatCheckpointLabel(hitTime) {
+  if (!hitTime) return 'Day match';
+  const hh = Number(String(hitTime).slice(0, 2));
+  if (hh < 6) return 'Early morning';
+  if (hh < 12) return 'Morning';
+  if (hh < 18) return 'Afternoon';
+  return 'Evening';
+}
+
+export function isDaytimeClockSlot(timeStr) {
+  if (!timeStr) return true;
+  const hh = Number(String(timeStr).slice(0, 2));
+  return hh >= 7 && hh <= 21;
+}
+
+export function getDefaultTimingRange(todayStr, yearsAhead = 3) {
+  return getDateRangePreset(normalizeDateInput(todayStr, '2026-01-01'), yearsAhead);
+}
+
+// Build a single plain-English answer card for Exact Timing (zero jargon required!)
+export function buildPlainTimingSummary({
+  selectedEvent,
+  natalPromise,
+  topWindows = [],
+  finderDayRows = [],
+  finderLagnaRows = [],
+  finderSelectedDay = null,
+  btrIntegrity = null,
+}) {
+  const name = selectedEvent?.name || 'this event';
+  const overall = natalPromise?.overall || 'FAIL';
+  const denied = overall === 'DENIED';
+  const topWin = topWindows[0] || null;
+  const birthTimeApproximate = Boolean(btrIntegrity && (btrIntegrity.isRounded || btrIntegrity.score < 4));
+
+  let verdictHeadline = `${getPlainStatusLabel(overall)} for ${name}`;
+  if (overall === 'DIRECT') verdictHeadline = `Strong Yes — ${name} is clearly supported in this chart`;
+  else if (overall === 'INDIRECT') verdictHeadline = `Yes — ${name} is supported in this chart`;
+  else if (overall === 'OBSTRUCTED') verdictHeadline = `Yes, with some delay or extra effort — ${name} is possible`;
+  else if (overall === 'WEAK_PROMISE') verdictHeadline = `Possible with steady effort — ${name} has a mild signal`;
+  else if (overall === 'CONTRADICTORY_NODE') verdictHeadline = `Mixed signal — ${name} depends heavily on timing`;
+  else if (denied) verdictHeadline = `Not Promised — this chart resists ${name}`;
+
+  const bestPeriodText = topWin
+    ? formatFriendlyDateRange(topWin.startStr, topWin.endStr)
+    : null;
+  const bestPeriodPlanets = topWin
+    ? formatPlanetChain([topWin.md, topWin.ad, topWin.pd])
+    : null;
+
+  const topDays = (finderDayRows || []).slice(0, 4).map((d) => ({
+    date: d.date,
+    label: formatFriendlyDate(d.date),
+    score: d.dayScore,
+    partOfDay: formatCheckpointLabel(d.hitTime),
+  }));
+
+  const daytimeSlots = (finderLagnaRows || []).filter((l) => isDaytimeClockSlot(l.startTime || l.time));
+  const bestHoursPool = daytimeSlots.length > 0 ? daytimeSlots : (finderLagnaRows || []);
+  const bestHours = bestHoursPool.slice(0, 3).map((l) => {
+    const start12 = formatFriendlyTime12h(l.startTime || l.time);
+    const end12 = l.endTime && l.endTime !== (l.startTime || l.time) ? formatFriendlyTime12h(l.endTime) : null;
+    return {
+      date: l.date,
+      time: l.time,
+      label: end12 ? `${start12} – ${end12}` : start12,
+      score: l.score,
+      daytime: isDaytimeClockSlot(l.startTime || l.time),
+    };
+  });
+
+  const caution = birthTimeApproximate
+    ? 'Your birth time appears rounded or unverified. Broad month ranges are still useful, but verify your birth time in "Check My Birth Time" before relying on exact hours.'
+    : null;
+
+  return {
+    denied,
+    verdictHeadline,
+    verdictLabel: getPlainStatusLabel(overall),
+    bestPeriodText,
+    bestPeriodPlanets,
+    bestPeriodScore: topWin?.convergenceScore ?? null,
+    bestPeriodTier: topWin?.convergenceTier ?? null,
+    topDays,
+    selectedDayLabel: finderSelectedDay ? formatFriendlyDate(finderSelectedDay) : (topDays[0]?.label || null),
+    bestHours,
+    caution,
+  };
 }

@@ -9,7 +9,7 @@ import {
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict, evaluateNatalPromise } from './promise.js';
-import { computeDashaAt, evaluateDashaTriplet } from './dasha.js';
+import { computeDashaAt, evalSubPeriodLord, evaluateDashaTriplet } from './dasha.js';
 import { castProgressedChart } from './progression.js';
 import { evalTransitPlanetL11 } from './transit.js';
 
@@ -160,7 +160,12 @@ function checkEventOnCandidate(cChart, cKc, birth, candDob, candTob, ce, ayanMod
   const tr = castChart(evBirth, { ayanMode, rotateHouse: 1 });
   const trRow = evalTransitPlanetL11(cChart, cKc, tr, evObj.inauspicious ? 'Sa' : 'Ju', evObj);
   const trOk = trRow.gatePass || (trRow.gate3 && trRow.excitationPass);
-  return priOk && dashaOk && progOk && trOk;
+  // v8.0: When exact event time is provided, also verify Sookshma (SD) & Prana (PrD) qualification for 1-second BTR!
+  const hasExactTime = Boolean(ce.time && ce.time !== '12:00:00');
+  const pranaOk = hasExactTime
+    ? (evalSubPeriodLord(cChart, cKc, da.SD, evObj).pass && evalSubPeriodLord(cChart, cKc, da.PrD, evObj).pass)
+    : true;
+  return priOk && dashaOk && progOk && trOk && pranaOk;
 }
 
 // v7.9 BUG-03 Fix: Use calendar-aware shiftDateTime so midnight-adjacent sweeps never wrap +24h on the same date!
@@ -241,7 +246,14 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
   const moon = rpChart.planets.Mo;
   const sun = rpChart.planets.Su;
 
-  // v7.9 BUG-06 Fix: Removed unverified Movable/Fixed/Common AM/PM band claim (not present in B1–B3)
+  // v8.0 Restored (Your True Horoscope Ch. 3 p. 90): Star Lord of RP(Asc) SSL sign modality indicates 8-hr time-of-day band
+  const sslStl = rpChart.planets[asc.ssl].stl;
+  const ampmModality = SIGNS[rpChart.planets[sslStl].signIdx].modality;
+  const ampmBand = ampmModality === 'Movable'
+    ? 'Movable Sign → 00:00 to 08:00 hrs'
+    : ampmModality === 'Fixed'
+      ? 'Fixed Sign → 08:00 to 16:00 hrs'
+      : 'Common Sign → 16:00 to 24:00 hrs';
 
   const rpAscSeries = [asc.pral, asc.sukl, asc.ssl, asc.sl, asc.stl, asc.rl];
   const rpMoonSeries = [moon.pral, moon.sukl, moon.ssl, moon.sl, moon.stl, moon.rl];
@@ -291,7 +303,8 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
     asc,
     moon,
     sun,
-    ampmBand: null,
+    ampmModality,
+    ampmBand,
     rpAscSeries,
     rpMoonSeries,
     rpAscRanked,

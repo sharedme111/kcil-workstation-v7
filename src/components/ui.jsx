@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { PLANET_ORDER } from '../ephemeris/constants.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { getChartIdentityKey, groupEventsByHouse } from '../engine/uxHelpers.js';
+import { getChartIdentityKey, getPlainStatusLabel, groupEventsByHouse } from '../engine/uxHelpers.js';
 import {
   ABBREVIATION_CHEAT_SHEET, CONCEPT_CATEGORIES, GUIDE_CARDS, HOUSE_QUICK_MAP,
   KCIL_CONCEPTS, QUICK_START_STEPS, STATUS_GUIDE,
@@ -22,7 +22,7 @@ export function getThemeTokens(darkMode) {
   };
 }
 
-export function StatusBadge({ status, dark = false, showPlain = false }) {
+export function StatusBadge({ status, dark = false, showPlain = false, plainOnly = false }) {
   const lightMap = {
     PASS: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     DIRECT: 'bg-emerald-100 text-emerald-800 border-emerald-300',
@@ -58,11 +58,12 @@ export function StatusBadge({ status, dark = false, showPlain = false }) {
     FAIL: 'bg-slate-800 text-slate-300 border-slate-600',
   };
   const info = STATUS_GUIDE[status];
-  const tip = info ? `${info.plain}: ${info.meaning} ${info.action}` : status;
+  const plainShort = getPlainStatusLabel(status);
+  const tip = info ? `${plainShort} (${status}): ${info.meaning} ${info.action}` : status;
   const cls = (dark ? darkMap : lightMap)[status] || (dark ? darkMap.FAIL : lightMap.FAIL);
   return (
     <span title={tip} className={`px-2 py-0.5 rounded text-[11px] font-bold border inline-block cursor-help ${cls}`}>
-      {status}{showPlain && info ? ` · ${info.plain}` : ''}
+      {plainOnly ? plainShort : `${status}${showPlain && info ? ` · ${plainShort}` : ''}`}
     </span>
   );
 }
@@ -77,7 +78,7 @@ export function InfoTip({ label, tip, className = '' }) {
 
 
 // Reusable Searchable & House-Grouped 115-Event Combobox (replaces unsearchable flat <select> everywhere!)
-export function EventPicker({ value, onChange, darkMode = false, compact = false, placeholder = 'Search 125 topics (e.g. marriage, job, H10)...' }) {
+export function EventPicker({ value, onChange, darkMode = false, compact = false, simpleMode = false, placeholder = 'Search 126 topics (e.g. marriage, job, house)...' }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const { cardCls, inputCls, mutedCls } = getThemeTokens(darkMode);
@@ -112,8 +113,8 @@ export function EventPicker({ value, onChange, darkMode = false, compact = false
         className={`w-full ${compact ? 'px-2.5 py-1.5 rounded-lg' : 'px-3 py-2 rounded-xl'} border text-left font-semibold flex items-center justify-between gap-2 ${inputCls}`}
       >
         <span className="truncate">
-          H{selected.house} — {selected.name}
-          {!compact && <span className={`ml-1.5 font-normal text-[11px] ${mutedCls}`}>[Pri:{selected.primary} | Sup:{selected.supporting.join(',')}]</span>}
+          {simpleMode ? selected.name : `H${selected.house} — ${selected.name}`}
+          {!compact && !simpleMode && <span className={`ml-1.5 font-normal text-[11px] ${mutedCls}`}>[Pri:{selected.primary} | Sup:{selected.supporting.join(',')}]</span>}
         </span>
         <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" />
       </button>
@@ -149,7 +150,9 @@ export function EventPicker({ value, onChange, darkMode = false, compact = false
                 <div className={`p-3 text-center ${mutedCls}`}>No topics matched "{query}".</div>
               ) : grouped.map((grp) => (
                 <div key={grp.house}>
-                  <div className={`px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide ${mutedCls}`}>{grp.label}</div>
+                  <div className={`px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide ${mutedCls}`}>
+                    {simpleMode ? grp.label.replace(/^H\d+\s*—\s*/, '') : grp.label}
+                  </div>
                   {grp.items.map((ev) => {
                     const active = ev.id === value;
                     return (
@@ -164,9 +167,11 @@ export function EventPicker({ value, onChange, darkMode = false, compact = false
                         }`}
                       >
                         <span className="truncate">{ev.name}</span>
-                        <span className={`text-[10px] font-mono shrink-0 ${active ? 'text-indigo-100' : mutedCls}`}>
-                          P{ev.primary} [{ev.supporting.join(',')}]
-                        </span>
+                        {!simpleMode && (
+                          <span className={`text-[10px] font-mono shrink-0 ${active ? 'text-indigo-100' : mutedCls}`}>
+                            P{ev.primary} [{ev.supporting.join(',')}]
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -496,6 +501,9 @@ export function SavedChartsDrawer({ show, onClose, savedCharts, currentBirth, on
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-extrabold">Saved Charts Library</h2>
           <button type="button" onClick={onClose} className={`p-1 rounded-lg border ${btnSoftCls}`}><X className="w-4 h-4" /></button>
+        </div>
+        <div className={`p-2.5 rounded-xl border text-[11px] leading-snug ${subCardCls}`}>
+          <b>Private Browser Storage:</b> Saved charts stay only on this browser and device. Use <b>Export JSON</b> below to keep a backup or move your charts to another device.
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
           {onNewChart && (

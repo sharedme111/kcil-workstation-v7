@@ -3,7 +3,7 @@ import { castChart } from '../ephemeris/cusps.js';
 import { addCalendarDays, buildEventCastBirth, formatDateInTimezone } from '../ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
-import { computeDashaAt } from './dasha.js';
+import { computeDashaAt, enumerateSookshmaWindows, evalSubPeriodLord } from './dasha.js';
 
 // Helper (Kalamsa Ch. 13 p. 295 & Ch. 14 pp. 246, 322, 356):
 // A transit lord qualifies if it strictly passes OR appears in / signifies relevant cusps (expanded for Ra/Ke) without being DENIED!
@@ -176,8 +176,11 @@ export function evaluateNadiLink(natalChart, natalKc, trChart, pCode = 'Ju') {
 
 // Book-faithful Luminary Agreement (Kalamsa Ch. 13 p. 295, Ch. 14 pp. 246, 322, 356 & YTH Ch. 5 p. 256):
 // Moon Star Lord & Sun Sub (or Star) Lord relate to Primary SSL / its Star Lord AND appear in / signify relevant cusps.
-function checkLuminaryLocks(natalChart, natalKc, tr, ev) {
-  const priSSL = natalChart.cusps[ev.primary - 1].ssl;
+// v8.0 Fix (YTH Ch. 5 p. 256 & Kalamsa Ch. 14 p. 373): ALL death events (incl. h1_suicide / h1_unnatural_death)
+// MUST lock Transit Moon Star & Sun Sub/Star against the 8th Cusp SSL (and its Star Lord), NOT 1st Cusp SSL!
+export function checkLuminaryLocks(natalChart, natalKc, tr, ev) {
+  const targetCusp = ev.isDeath ? 8 : ev.primary;
+  const priSSL = natalChart.cusps[targetCusp - 1].ssl;
   const priStar = natalChart.planets[priSSL].stl;
   const moStL = tr.planets.Mo.stl;
   const suSL = tr.planets.Su.sl;
@@ -191,7 +194,7 @@ function checkLuminaryLocks(natalChart, natalKc, tr, ev) {
   const suLock = (suSubRel && lordSignifiesInTransit(natalChart, natalKc, suSL, ev, 'sub'))
     || (suStarRel && lordSignifiesInTransit(natalChart, natalKc, suStL, ev, 'star'));
 
-  return { priSSL, priStar, moLock, suLock };
+  return { targetCusp, priSSL, priStar, moLock, suLock };
 }
 
 export function evaluateTransitDay(natalChart, natalKc, birth, dateStr, timeStr, ev, opts = {}) {
@@ -222,14 +225,17 @@ export function evaluateTransitDay(natalChart, natalKc, birth, dateStr, timeStr,
   };
 }
 
-// v7.8 Book-Faithful 3-Tier Intraday Stage 5 Scanner (STRICT_4/4 -> CASCADE_3/4 -> LUMINARY_ALIGNED)
+// v8.0 Full-Window Stage 5 Scanner: NO silent 20-day truncation, includes SD/PrD qualification + Nadi + Live RP bonus!
 export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) {
-  if (!win) return { hits: [], lagnaHits: [], scannedDays: 0, totalWindowDays: 0 };
+  if (!win) return { hits: [], lagnaHits: [], sookshmaWindows: [], scannedDays: 0, totalWindowDays: 0, totalQualifyingDays: 0 };
   const {
     ayanMode = 'hourly',
     dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
     eventLoc = null,
+    liveRPs = null,
+    useLiveRPs = false,
     maxDays = 365,
+    topLimit = 25,
     checkpoints = ['00:00:00', '06:00:00', '12:00:00', '18:00:00'],
   } = opts;
   const loc = eventLoc || birth;
@@ -237,12 +243,25 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
   const totalWindowDays = Math.max(1, Math.ceil((win.endMs - win.startMs) / 86400000));
   const span = Math.min(maxDays, totalWindowDays);
   const startDateLocal = formatDateInTimezone(new Date(win.startMs), loc.tzName || 'Asia/Kolkata', eventLoc?.tzOverride ?? '', Number(loc.lon)).dob;
+
+  const sookshmaWindows = enumerateSookshmaWindows(natalChart.utcMs, natalChart.planets.Mo.deg, win, natalChart, natalKc, ev, dashaYearDays);
+  const sdEvalCache = {};
+  const prdEvalCache = {};
+  const getSdEval = (p) => {
+    if (!sdEvalCache[p]) sdEvalCache[p] = evalSubPeriodLord(natalChart, natalKc, p, ev, { strictEssential: false, allowSupport: true });
+    return sdEvalCache[p];
+  };
+  const getPrdEval = (p) => {
+    if (!prdEvalCache[p]) prdEvalCache[p] = evalSubPeriodLord(natalChart, natalKc, p, ev, { strictEssential: false, allowSupport: true });
+    return prdEvalCache[p];
+  };
+  const rpSet = useLiveRPs && liveRPs ? new Set(liveRPs.qualifiedAllRPs || []) : null;
+
   const strictHits = [];
   const cascadeHits = [];
   const luminaryHits = [];
 
   for (let d = 0; d <= span; d++) {
-    // v7.9 AI-02 Fix: Calendar-date stepping never skips/duplicates DST 23h/25h days!
     const dateStr = addCalendarDays(startDateLocal, d);
     let bestStrict = null;
     let bestCascade = null;
@@ -258,76 +277,201 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
       const excL11 = evalTransitPlanetL11(natalChart, natalKc, tr, excP, ev);
       const adL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.AD, ev);
       const pdL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.PD, ev);
+      const sdL11 = evalTransitPlanetL11(natalChart, natalKc, tr, da.SD, ev);
+      const sdEval = getSdEval(da.SD);
+      const prdEval = getPrdEval(da.PrD);
+      const nadiHits = evaluateNadiConjunctions(natalChart, tr);
+      const rpMatch = Boolean(rpSet && (rpSet.has(da.SD) || rpSet.has(da.PrD)));
+
+      let tier = null;
+      let tierBase = 0;
+      if (excL11.gatePass && excL11.excitationPass && (adL11.gatePass || pdL11.gatePass)) {
+        tier = 'STRICT_4/4';
+        tierBase = 60;
+      } else if (excL11.gate3 && excL11.excitationPass && (adL11.gate3 || pdL11.gate3)) {
+        tier = 'CASCADE_3/4';
+        tierBase = 44;
+      } else if (excL11.rlPass && (adL11.rlPass || pdL11.rlPass)) {
+        tier = 'LUMINARY_ALIGNED';
+        tierBase = 28;
+      }
+      if (!tier) continue;
+
+      const dayScore = Math.min(100, tierBase
+        + (sdEval.pass ? 18 : 0)
+        + (prdEval.pass ? 10 : 0)
+        + (sdL11.gate3 ? 6 : 0)
+        + (nadiHits.length > 0 ? 4 : 0)
+        + (rpMatch ? 4 : 0));
 
       const row = {
         date: dateStr,
         hitTime: cpTime.slice(0, 5),
         sd: da.SD,
         prd: da.PrD,
+        sdStatus: sdEval.status,
+        sdPass: sdEval.pass,
+        prdStatus: prdEval.status,
+        prdPass: prdEval.pass,
         excP,
         exc4: excL11.gatePass,
         excitationPass: excL11.excitationPass,
         dashaPass4: adL11.gatePass && pdL11.gatePass,
         moStL: tr.planets.Mo.stl,
         suSL: tr.planets.Su.sl,
+        nadiCount: nadiHits.length,
+        rpMatch,
+        tier,
+        dayScore,
       };
 
-      if (excL11.gatePass && excL11.excitationPass && (adL11.gatePass || pdL11.gatePass)) {
-        bestStrict = { ...row, tier: 'STRICT_4/4' };
-        break;
-      } else if (!bestCascade && excL11.gate3 && excL11.excitationPass && (adL11.gate3 || pdL11.gate3)) {
-        bestCascade = { ...row, tier: 'CASCADE_3/4' };
-      } else if (!bestLuminary && excL11.rlPass && (adL11.rlPass || pdL11.rlPass)) {
-        bestLuminary = { ...row, tier: 'LUMINARY_ALIGNED' };
+      if (tier === 'STRICT_4/4' && (!bestStrict || row.dayScore > bestStrict.dayScore)) {
+        bestStrict = row;
+      } else if (tier === 'CASCADE_3/4' && (!bestCascade || row.dayScore > bestCascade.dayScore)) {
+        bestCascade = row;
+      } else if (tier === 'LUMINARY_ALIGNED' && (!bestLuminary || row.dayScore > bestLuminary.dayScore)) {
+        bestLuminary = row;
       }
     }
 
-    if (bestStrict) {
-      strictHits.push(bestStrict);
-      if (strictHits.length >= 20) break;
-    } else if (bestCascade && cascadeHits.length < 20) {
-      cascadeHits.push(bestCascade);
-    } else if (bestLuminary && luminaryHits.length < 20) {
-      luminaryHits.push(bestLuminary);
-    }
+    if (bestStrict) strictHits.push(bestStrict);
+    else if (bestCascade) cascadeHits.push(bestCascade);
+    else if (bestLuminary) luminaryHits.push(bestLuminary);
   }
 
-  const hits = strictHits.length > 0
+  const allPool = strictHits.length > 0
     ? strictHits
     : cascadeHits.length > 0
       ? cascadeHits
       : luminaryHits;
+
+  const ranked = [...allPool].sort((a, b) => (b.dayScore - a.dayScore) || a.date.localeCompare(b.date));
+  const hits = ranked.slice(0, topLimit);
   const sweepDate = hits[0]?.date || win.startStr;
   const lagnaHits = sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts);
-  return { hits, lagnaHits, scannedDays: span, totalWindowDays };
+  return {
+    hits,
+    lagnaHits,
+    sookshmaWindows,
+    scannedDays: span,
+    totalWindowDays,
+    totalQualifyingDays: allPool.length,
+  };
 }
 
+// v8.0 High-Precision Stage 6 Event-Ascendant & Prana Clock Scanner (Default 2-min resolution, configurable 1m/2m/5m/15m)
 export function sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts = {}) {
-  const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, eventLoc = null } = opts;
-  const lagnaHits = [];
-  for (let mins = 0; mins < 1440; mins += 15) {
-    const hh = String(Math.floor(mins / 60)).padStart(2, '0');
-    const mm = String(mins % 60).padStart(2, '0');
-    const tStr = `${hh}:${mm}:00`;
+  const {
+    ayanMode = 'hourly',
+    dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
+    eventLoc = null,
+    liveRPs = null,
+    useLiveRPs = false,
+    stepMin = 2,
+    maxSlots = 18,
+  } = opts;
+  const step = Math.max(1, Math.min(15, Math.round(Number(stepMin) || 2)));
+  const rpSet = useLiveRPs && liveRPs ? new Set(liveRPs.qualifiedAllRPs || []) : null;
+  const prdCache = {};
+  const sdCache = {};
+  const checkPrd = (p) => {
+    if (!prdCache[p]) prdCache[p] = evalSubPeriodLord(natalChart, natalKc, p, ev, { strictEssential: false, allowSupport: true });
+    return prdCache[p];
+  };
+  const checkSd = (p) => {
+    if (!sdCache[p]) sdCache[p] = evalSubPeriodLord(natalChart, natalKc, p, ev, { strictEssential: false, allowSupport: true });
+    return sdCache[p];
+  };
+
+  const fmtMin = (m) => {
+    const clamped = Math.max(0, Math.min(1439, m));
+    return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}:00`;
+  };
+
+  const rawPoints = [];
+  for (let mins = 0; mins < 1440; mins += step) {
+    const tStr = fmtMin(mins);
     const evBirth = buildEventCastBirth(birth, sweepDate, tStr, eventLoc);
     const tr = castChart(evBirth, { ayanMode, rotateHouse: 1 });
     const trKc = analyzeKhullarChart(tr);
     const asc = tr.cusps[0];
     const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, tr.utcMs, dashaYearDays);
-    const natalOk = lordSignifiesInTransit(natalChart, natalKc, asc.ssl, ev, 'ssl');
-    const transitOk = lordSignifiesInTransit(tr, trKc, asc.ssl, ev, 'ssl');
-    const moRel = natalKc.areRelated(asc.ssl, tr.planets.Mo.stl);
-    if (natalOk && moRel) {
-      lagnaHits.push({
-        date: sweepDate,
-        time: tStr,
-        ascSign: asc.sign,
-        ssl: asc.ssl,
-        prana: da.PrD,
-        transitOk,
-        exactMatch: natalOk && transitOk && moRel,
+
+    const natalSslOk = lordSignifiesInTransit(natalChart, natalKc, asc.ssl, ev, 'ssl');
+    const transitSslOk = lordSignifiesInTransit(tr, trKc, asc.ssl, ev, 'ssl');
+    const moRel = natalKc.areRelated(asc.ssl, tr.planets.Mo.stl) || natalKc.areRelated(asc.sl, tr.planets.Mo.stl);
+    if (!natalSslOk || !moRel) continue;
+
+    const ascCoRulers = [asc.rl, asc.stl, asc.sl, asc.ssl];
+    const natalCoCount = ascCoRulers.filter((l, idx) => lordSignifiesInTransit(natalChart, natalKc, l, ev, idx < 2 ? 'star' : idx === 2 ? 'sub' : 'ssl')).length;
+    const transitCoCount = ascCoRulers.filter((l, idx) => lordSignifiesInTransit(tr, trKc, l, ev, idx < 2 ? 'star' : idx === 2 ? 'sub' : 'ssl')).length;
+    const sdEval = checkSd(da.SD);
+    const prdEval = checkPrd(da.PrD);
+    const rpMatch = Boolean(rpSet && (rpSet.has(asc.ssl) || rpSet.has(da.PrD)));
+
+    const exactMatch = natalSslOk && transitSslOk && moRel && prdEval.pass && natalCoCount >= 3;
+    const slotScore = (exactMatch ? 40 : 18)
+      + (prdEval.pass ? 22 : 0)
+      + (sdEval.pass ? 12 : 0)
+      + (transitSslOk ? 10 : 0)
+      + natalCoCount * 2.5
+      + transitCoCount * 1.5
+      + (rpMatch ? 6 : 0);
+
+    rawPoints.push({
+      mins,
+      date: sweepDate,
+      time: tStr,
+      ascSign: asc.sign,
+      sl: asc.sl,
+      ssl: asc.ssl,
+      sd: da.SD,
+      prana: da.PrD,
+      sdPass: sdEval.pass,
+      pranaPass: prdEval.pass,
+      natalCoCount,
+      transitCoCount,
+      transitOk: transitSslOk,
+      rpMatch,
+      exactMatch,
+      score: Math.round(Math.min(100, slotScore)),
+    });
+  }
+
+  const merged = [];
+  for (const pt of rawPoints) {
+    const prev = merged[merged.length - 1];
+    if (
+      prev
+      && pt.mins - prev.endMins <= step
+      && prev.ascSign === pt.ascSign
+      && prev.sl === pt.sl
+      && prev.ssl === pt.ssl
+      && prev.prana === pt.prana
+    ) {
+      prev.endMins = pt.mins;
+      prev.endTime = fmtMin(pt.mins + step - 1);
+      prev.durationMin = prev.endMins - prev.startMins + step;
+      if (pt.score > prev.score) {
+        prev.score = pt.score;
+        prev.time = pt.time;
+      }
+      prev.exactMatch = prev.exactMatch || pt.exactMatch;
+      prev.transitOk = prev.transitOk || pt.transitOk;
+      prev.rpMatch = prev.rpMatch || pt.rpMatch;
+    } else {
+      merged.push({
+        ...pt,
+        startMins: pt.mins,
+        endMins: pt.mins,
+        startTime: pt.time,
+        endTime: fmtMin(pt.mins + step - 1),
+        durationMin: step,
       });
     }
   }
-  return lagnaHits.sort((a, b) => Number(b.exactMatch) - Number(a.exactMatch)).slice(0, 16);
+
+  return merged
+    .sort((a, b) => (Number(b.exactMatch) - Number(a.exactMatch)) || (b.score - a.score) || (a.startMins - b.startMins))
+    .slice(0, maxSlots);
 }

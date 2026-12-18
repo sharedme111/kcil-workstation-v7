@@ -329,6 +329,10 @@ export function evaluateNatalPromise(chart, kc, ev, opts = {}) {
     if (anyBracketedDenied) overall = 'OBSTRUCTED';
     else if (usedVirtualRescue && !priEval.pass) overall = 'INDIRECT';
     else overall = priEval.status === 'FAIL' ? 'INDIRECT' : priEval.status;
+  // v8.0 Fix (Kalamsa Ch. 14 Ex 5 Lady 1977): When Primary Cusp (or its Virtual SSL) passes and Asc SSL is a split Node
+  // (which has a passing identity alongside a conflicting one), promise is OBSTRUCTED (occurs with hurdles/separation), not blocked!
+  } else if (priEffectivePass && !ascEval.denied) {
+    overall = 'OBSTRUCTED';
   } else if (priEval.status === 'CONTRADICTORY_NODE' || ascEval.status === 'CONTRADICTORY_NODE') {
     overall = 'CONTRADICTORY_NODE';
   } else if (priEffectivePass) {
@@ -412,8 +416,8 @@ export function computeActiveRightNowThemes(chart, kc, activeDasha, opts = {}) {
     const pr = evaluateNatalPromise(chart, kc, ev);
     if (pr.overall === 'DENIED' || pr.overall === 'FAIL') continue;
 
-    const mdE = evalPlanetStrict(chart, kc, activeDasha.MD, ev, { strictDashaEssential: true });
-    const adE = evalPlanetStrict(chart, kc, activeDasha.AD, ev, { strictDashaEssential: true });
+    const mdE = evalPlanetStrict(chart, kc, activeDasha.MD, ev, { strictDashaEssential: false });
+    const adE = evalPlanetStrict(chart, kc, activeDasha.AD, ev, { strictDashaEssential: false });
     const pdE = evalPlanetStrict(chart, kc, activeDasha.PD, ev, { strictDashaEssential: true });
 
     if (adE.pass && pdE.pass && !mdE.denied) {

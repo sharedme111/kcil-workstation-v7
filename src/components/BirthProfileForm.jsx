@@ -3,6 +3,7 @@ import {
   AlertTriangle, ArrowRight, Check, ChevronDown, ChevronUp, MapPin, RotateCcw, Search, Sliders, Sparkles, X,
 } from 'lucide-react';
 import { CITY_PRESETS, TIMEZONE_PRESETS } from '../ephemeris/constants.js';
+import { searchCities } from '../data/cities.js';
 import { detectDstAmbiguity, resolveTzOffsetHours } from '../ephemeris/swissWasm.js';
 import {
   parseCoordinateInput, parseFlexibleTimeInput, validateBirthForm,
@@ -12,7 +13,7 @@ import { getThemeTokens } from './ui.jsx';
 export default function BirthProfileForm({
   birth, setBirth, originalDob, originalTob, todayStr,
   ayanMode, setAyanMode, dashaYearDays, setDashaYearDays,
-  onFormValidationChange, onDone, onOpenEasyBtr, onOpenHorary, notify, darkMode,
+  onFormValidationChange, onDone, onOpenEasyBtr, onOpenHorary, notify, simpleMode = false, darkMode,
 }) {
   const { subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
 
@@ -76,11 +77,7 @@ export default function BirthProfileForm({
     [birth.place]
   );
 
-  const filteredCities = useMemo(() => {
-    const q = (cityQuery || '').trim().toLowerCase();
-    if (!q) return CITY_PRESETS;
-    return CITY_PRESETS.filter((c) => c.name.toLowerCase().includes(q) || c.tzName.toLowerCase().includes(q));
-  }, [cityQuery]);
+  const filteredCities = useMemo(() => searchCities(cityQuery, 45), [cityQuery]);
 
   const effectiveOffset = useMemo(() => {
     if (!validation.valid) return null;
@@ -232,7 +229,7 @@ export default function BirthProfileForm({
                 onChange={(e) => setBirth((b) => ({ ...b, isApproxTime: e.target.checked }))}
                 className="rounded border-slate-400"
               />
-              <span className={mutedCls}>Approx?</span>
+              <span className={mutedCls}>{simpleMode ? 'Approximate?' : 'Approx?'}</span>
             </label>
           </div>
           <div className="flex gap-1">
@@ -266,7 +263,7 @@ export default function BirthProfileForm({
               <span>Rounded / approx time</span>
               {onOpenEasyBtr && (
                 <button type="button" onClick={onOpenEasyBtr} className="font-bold text-indigo-500 hover:underline">
-                  Rectify in Easy BTR →
+                  {simpleMode ? 'Help narrow time →' : 'Rectify in Easy BTR →'}
                 </button>
               )}
             </div>
@@ -275,7 +272,7 @@ export default function BirthProfileForm({
               <span className={mutedCls}>Accepts 24h or AM/PM</span>
               {onOpenHorary && (
                 <button type="button" onClick={onOpenHorary} className="text-indigo-500 hover:underline font-semibold">
-                  Unknown? Horary
+                  {simpleMode ? 'Unknown time?' : 'Unknown? Horary'}
                 </button>
               )}
             </div>
@@ -308,7 +305,7 @@ export default function BirthProfileForm({
               );
             })}
           </div>
-          <p className={`text-[10px] ${mutedCls}`}>Used in BTR Gate 3</p>
+          <p className={`text-[10px] ${mutedCls}`}>{simpleMode ? 'Helps check birth-time accuracy' : 'Used in BTR Gate 3'}</p>
         </div>
 
         {/* 4. Searchable Birth Place Combobox + Custom City Support */}
@@ -332,7 +329,7 @@ export default function BirthProfileForm({
             <input
               id="birth-place"
               type="text"
-              placeholder="Search or type city..."
+              placeholder="Search 160+ cities (e.g. Jaipur, London)..."
               value={cityQuery}
               onFocus={() => setCityMenuOpen(true)}
               onChange={(e) => {
@@ -617,7 +614,7 @@ export default function BirthProfileForm({
               onClick={onOpenEasyBtr}
               className="px-3 py-1.5 rounded-xl border border-indigo-500/50 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-bold inline-flex items-center gap-1 hover:bg-indigo-500/20 disabled:opacity-40"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Rectify Approx Time <ArrowRight className="w-3 h-3" />
+              <Sparkles className="w-3.5 h-3.5" /> {simpleMode ? 'Narrow Approximate Time' : 'Rectify Approx Time'} <ArrowRight className="w-3 h-3" />
             </button>
           )}
           <button
@@ -626,7 +623,7 @@ export default function BirthProfileForm({
             onClick={onDone}
             className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1"
           >
-            Done &amp; View Chart
+            {simpleMode ? 'Save & View My Summary' : 'Done & Close Form'}
           </button>
         </div>
       </div>

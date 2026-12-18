@@ -1,4 +1,4 @@
-import { DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, KTAS_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getLongevityHouseSets, getMsPerYear, norm360 } from '../ephemeris/constants.js';
+import { DASHA_SEQ, DASHA_YRS, KTAS_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getLongevityHouseSets, getMsPerYear, norm360 } from '../ephemeris/constants.js';
 import { getBadhakaHouse, getBhavaForDeg, getSubdivisions } from '../ephemeris/cusps.js';
 import { buildEventCastBirth, parseDateTimeUTC, recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from './interlinks.js';
@@ -140,7 +140,8 @@ export function buildMacroEraMap(natalChart, maxAge = 80, step = 10, natalKc = n
   return eras;
 }
 
-export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDate, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
+// v8.0 Fix: Unify Stage 2 Progression Year with Stage 4 True Astrology v4.3 365.25d default
+export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDate, ev, yearDays = KTAS_DASHA_YEAR_DAYS) {
   const msPerYr = getMsPerYear(yearDays);
   const sMs = Date.parse(`${startDate}T00:00:00Z`);
   const eMs = Date.parse(`${endDate}T23:59:59Z`);
@@ -166,6 +167,7 @@ export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDat
         eras.push(cur);
       }
       const rlEval = evalPlanetStrict(natalChart, natalKc, sub.rl, ev);
+      const sslEval = evalPlanetStrict(natalChart, natalKc, sub.ssl, ev);
       cur = {
         signIdx: sub.signIdx,
         sign: SIGNS[sub.signIdx].name,
@@ -177,8 +179,10 @@ export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDat
         endAge: Number(endAge.toFixed(1)),
         startYear: curYear,
         endYear: new Date(eMs).getUTCFullYear(),
-        status: rlEval.status,
-        pass: rlEval.pass,
+        status: rlEval.pass ? rlEval.status : (sslEval.pass ? 'INDIRECT' : rlEval.status),
+        rlPass: rlEval.pass,
+        sslPass: sslEval.pass,
+        pass: rlEval.pass || sslEval.pass,
       };
       prevSign = sub.signIdx;
     }

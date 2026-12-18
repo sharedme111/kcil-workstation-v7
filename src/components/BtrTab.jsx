@@ -11,16 +11,19 @@ import { rankCalibrationRows } from '../engine/uxHelpers.js';
 import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function BtrTab({
-  birth, setBirth, chart, kc, ayanMode, dashaYearDays = 365.2422, btrIntegrity,
+  birth, setBirth, chart, kc, ayanMode, dashaYearDays = 365.2422, btrIntegrity, simpleMode = false,
   btrSub, setBtrSub,
   judgmentLoc, setJudgmentLoc,
   rpNow, setRpNow,
   calibRows, isSweepingBtr = false, onRunCalibration,
+  calibPreset = 'coarse', setCalibPreset,
   newEvLabel, setNewEvLabel, newEvDate, setNewEvDate, newEvId, setNewEvId,
   onApplyTime, guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [sortBestFit, setSortBestFit] = useState(true);
+  const [newEvTime, setNewEvTime] = useState('');
+  const [newEvCity, setNewEvCity] = useState('__BIRTH__');
   // v7.10 Quick Easy-Facts & Sibling BTR state
   const [easyFacts, setEasyFacts] = useState({
     youngerStatus: 'any',
@@ -111,7 +114,10 @@ export default function BtrTab({
       {guideMode && <GuideBanner darkMode={darkMode} cardKey={`btr:${btrSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className="flex flex-wrap gap-1.5 font-bold">
-        {[['gates', '5-Gate BTR & Live 6-Level RP'], ['easy', 'Quick Easy-Facts & Sibling BTR'], ['calib', '5-Clock Multi-Event Calibration'], ['tattva', 'Moon 24h & Tattva']].map(([id, lbl]) => (
+        {(simpleMode
+          ? [['easy', 'Narrow Time via Family & Life Facts'], ['calib', 'Pinpoint Exact Second (Past Dates)'], ['gates', 'Birth-Time Checks & Live RPs'], ['tattva', 'Birth-Day Moon Table']]
+          : [['gates', '5-Gate BTR & Live 6-Level RP'], ['easy', 'Quick Easy-Facts & Sibling BTR'], ['calib', '5-Clock Multi-Event Calibration'], ['tattva', 'Moon 24h & Tattva']]
+        ).map(([id, lbl]) => (
           <button key={id} type="button" onClick={() => setBtrSub(id)} className={`px-3 py-1.5 rounded-xl border ${btrSub === id ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
             {lbl}
           </button>
@@ -179,6 +185,9 @@ export default function BtrTab({
               <div><b>RP Sun:</b> {liveRP.sun.rl} – {liveRP.sun.stl} – {liveRP.sun.sl} – <b>{liveRP.sun.ssl}</b> – {liveRP.sun.sukl} – {liveRP.sun.pral}</div>
               <div><b>RP(Asc) Ranked SSSS→RL (Planets/Dasha):</b> {(liveRP.rpAscRanked || []).join(', ')}</div>
               <div><b>RP(Moon) Ranked SSSS→RL (Asc/Cusps):</b> {(liveRP.rpMoonRanked || []).join(', ')}</div>
+              {liveRP.ampmBand && (
+                <div><b>AM/PM Time-of-Day Band (YTH Ch. 3 p. 90):</b> <span className="text-indigo-500 font-bold">{liveRP.ampmBand}</span></div>
+              )}
               <div className="text-[10px] opacity-75">{liveRP.dayLordNote}</div>
               <div><b>Indirect RPs (L14):</b> {liveRP.indirectQualified?.length ? liveRP.indirectQualified.map((x) => `${x.planet} (${x.reasons[0]})`).join(' • ') : 'None'}</div>
               {liveRP.retrogradeDirectRPs?.length > 0 && (
@@ -507,10 +516,22 @@ export default function BtrTab({
         <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-extrabold text-sm">5-Clock Multi-Event Calibration Sweep (±2 min, 15s step)</h3>
-              <p className={`text-[11px] ${mutedCls}`}>Scientific Tip: Mark 1 known past event as <b>Holdout (Blind)</b> to verify your rectified birth second out-of-sample.</p>
+              <h3 className="font-extrabold text-sm">5-Clock Multi-Event Calibration Sweep (3-Tier up to 1s Prana)</h3>
+              <p className={`text-[11px] ${mutedCls}`}>Tip: Run <b>±2m (15s)</b> first, Apply the top row, then switch to <b>±15s (1s Prana)</b> with exact Event Time/City. Mark 1 event as <b>Holdout</b>.</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {setCalibPreset && (
+                <select
+                  aria-label="Calibration Precision Tier"
+                  value={calibPreset}
+                  onChange={(e) => setCalibPreset(e.target.value)}
+                  className={`px-2 py-1.5 rounded-xl border font-bold ${inputCls}`}
+                >
+                  <option value="coarse">±2 min (15s step)</option>
+                  <option value="medium">±60 sec (5s step)</option>
+                  <option value="fine">±15 sec (1s Prana)</option>
+                </select>
+              )}
               {calibRows.length > 0 && (
                 <button
                   type="button"
@@ -527,7 +548,7 @@ export default function BtrTab({
                 className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5"
               >
                 {isSweepingBtr && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {isSweepingBtr ? 'Sweeping ±2m...' : 'Run 5-Clock Sweep'}
+                {isSweepingBtr ? 'Sweeping...' : 'Run 5-Clock Sweep'}
               </button>
             </div>
           </div>
@@ -535,15 +556,34 @@ export default function BtrTab({
           <div className="flex flex-wrap gap-2">
             <input value={newEvLabel} onChange={(e) => setNewEvLabel(e.target.value)} placeholder="Event label (e.g. First Job)" className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
             <input type="date" value={newEvDate} onChange={(e) => setNewEvDate(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`} />
-            <div className="min-w-[230px] flex-1">
+            <input value={newEvTime} onChange={(e) => setNewEvTime(e.target.value)} placeholder="Time HH:MM:SS (opt)" className={`w-36 px-2.5 py-1.5 rounded-lg border font-mono ${inputCls}`} />
+            <select value={newEvCity} onChange={(e) => setNewEvCity(e.target.value)} className={`px-2 py-1.5 rounded-lg border ${inputCls}`}>
+              <option value="__BIRTH__">Event City: Birth ({birth.place})</option>
+              {CITY_PRESETS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
+            <div className="min-w-[210px] flex-1">
               <EventPicker value={newEvId} onChange={setNewEvId} darkMode={darkMode} compact />
             </div>
             <button
               type="button"
               onClick={() => {
                 if (!newEvLabel.trim()) return;
-                setBirth((b) => ({ ...b, events: [...(b.events || []), { id: String(Date.now()), label: newEvLabel, date: newEvDate, eventId: newEvId, isHoldout: false }] }));
+                const preset = newEvCity !== '__BIRTH__' ? CITY_PRESETS.find((c) => c.name === newEvCity) : null;
+                const eventLoc = preset ? { place: preset.name, lat: preset.lat, lon: preset.lon, tzName: preset.tzName, tzOverride: '' } : null;
+                setBirth((b) => ({
+                  ...b,
+                  events: [...(b.events || []), {
+                    id: String(Date.now()),
+                    label: newEvLabel,
+                    date: newEvDate,
+                    time: newEvTime.trim() || undefined,
+                    eventLoc: eventLoc || undefined,
+                    eventId: newEvId,
+                    isHoldout: false,
+                  }],
+                }));
                 setNewEvLabel('');
+                setNewEvTime('');
               }}
               className={`px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}
             >
@@ -554,7 +594,7 @@ export default function BtrTab({
           <div className="flex flex-wrap gap-1.5">
             {(birth.events || []).map((ev) => (
               <span key={ev.id} className={`px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${ev.isHoldout ? 'border-amber-500/60 bg-amber-500/10' : subCardCls}`}>
-                <b>{ev.label}</b> ({ev.date})
+                <b>{ev.label}</b> ({ev.date}{ev.time ? ` ${ev.time}` : ''}{ev.eventLoc?.place ? ` • ${ev.eventLoc.place}` : ''})
                 <button
                   type="button"
                   onClick={() => toggleHoldout(ev.id)}

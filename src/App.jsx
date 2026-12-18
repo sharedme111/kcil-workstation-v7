@@ -13,19 +13,22 @@ import { formatDateInTimezone, getSwissStatus, initSwissEph, isSwissEphReady, re
 import { APPENDIX_B_EVENTS } from './data/appendixB.js';
 import { analyzeKhullarChart } from './engine/interlinks.js';
 import { evaluateNatalPromise } from './engine/promise.js';
-import { computeDashaAt, enumerateQualifyingWindows } from './engine/dasha.js';
+import { computeDashaAt } from './engine/dasha.js';
 import { castProgressedChart, evaluateProgressedLock, evaluateStage2ErasInRange } from './engine/progression.js';
+import { rankEventWindows } from './engine/timingRanker.js';
 import { sweepDailyLagna, sweepStage5And6 } from './engine/transit.js';
-import { evaluateBtrGates, runMultiEventCalibrationSweep } from './engine/btr.js';
+import { computeLiveRulingPlanets, evaluateBtrGates, runMultiEventCalibrationSweep } from './engine/btr.js';
 import {
   clearActiveDraft, countManualOverrides, createBlankBirthProfile, formatChartDisplayName,
-  hasUnsavedChanges, isValidDateStr, isValidTimeStr, loadActiveDraft, normalizeDateInput,
-  normalizeTimeInput, saveActiveDraft, upsertSavedChart,
+  formatFriendlyDate, formatFriendlyDateRange, formatPlanetChain, getDefaultTimingRange,
+  getEventWindowRange, getPlainStatusLabel, hasUnsavedChanges, isValidDateStr, isValidTimeStr,
+  loadActiveDraft, normalizeDateInput, normalizeTimeInput, saveActiveDraft, upsertSavedChart,
 } from './engine/uxHelpers.js';
 import {
   GlossaryModal, ManualOverrideDrawer, SavedChartsDrawer, getThemeTokens,
 } from './components/ui.jsx';
 import BirthProfileForm from './components/BirthProfileForm.jsx';
+import WelcomeOnboardingCard from './components/WelcomeOnboardingCard.jsx';
 import OverviewTab from './components/OverviewTab.jsx';
 import TimingTab from './components/TimingTab.jsx';
 import NatalDomainsTab from './components/NatalDomainsTab.jsx';
@@ -85,6 +88,8 @@ export default function App() {
     place: CITY_PRESETS[1].name, lat: CITY_PRESETS[1].lat, lon: CITY_PRESETS[1].lon, tzName: CITY_PRESETS[1].tzName, tzOverride: '',
   });
   const [practitionerMode, setPractitionerMode] = useState(false);
+  const [viewMode, setViewMode] = useState(() => (initialPrefs.viewMode === 'pro' ? 'pro' : 'simple'));
+  const simpleMode = viewMode === 'simple';
   const [ayanMode, setAyanMode] = useState(() => initialPrefs.ayanMode || 'hourly');
   const [dashaYearDays, setDashaYearDays] = useState(() => initialPrefs.dashaYearDays || DEFAULT_DASHA_YEAR_DAYS);
   const [rotateHouse, setRotateHouse] = useState(1);
@@ -100,6 +105,7 @@ export default function App() {
   const [mthSub, setMthSub] = useState('match');
 
   const [editBirthOpen, setEditBirthOpen] = useState(false);
+  const [hasUserEdited, setHasUserEdited] = useState(false);
   const [guideMode, setGuideMode] = useState(() => (initialPrefs.guideMode !== undefined ? Boolean(initialPrefs.guideMode) : true));
   const [showGlossary, setShowGlossary] = useState(false);
   const [glossarySearch, setGlossarySearch] = useState('');
@@ -107,6 +113,16 @@ export default function App() {
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [savedCharts, setSavedCharts] = useState(() => {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CHARTS) || '[]'); } catch { return []; }
+  });
+  const [showWelcome, setShowWelcome] = useState(() => {
+    if (initialPrefs.welcomeDismissed) return false;
+    if (initialDraft?.birth) return false;
+    try {
+      const existing = JSON.parse(localStorage.getItem(STORAGE_KEY_CHARTS) || '[]');
+      return !Array.isArray(existing) || existing.length === 0;
+    } catch {
+      return true;
+    }
   });
   const [toast, setToast] = useState(null);
   const notify = useCallback((msg, opts = {}) => {
@@ -132,10 +148,10 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
-        judgmentLoc, guideMode, ayanMode, dashaYearDays,
+        judgmentLoc, guideMode, ayanMode, dashaYearDays, viewMode, welcomeDismissed: !showWelcome,
       }));
     } catch { /* noop */ }
-  }, [judgmentLoc, guideMode, ayanMode, dashaYearDays]);
+  }, [judgmentLoc, guideMode, ayanMode, dashaYearDays, viewMode, showWelcome]);
 
   const [smartQuery, setSmartQuery] = useState('');
   const [selectedEventId, setSelectedEventId] = useState('h7_marriage');
@@ -152,13 +168,20 @@ export default function App() {
   );
   const [targetDate, setTargetDate] = useState(todayStr);
   const [targetTime, setTargetTime] = useState('12:00:00');
-  const [finderStart, setFinderStart] = useState('2025-01-01');
-  const [finderEnd, setFinderEnd] = useState('2028-12-31');
+  // v8.1 Fix: Dynamic default timing range (Today -> Today + 3 Years), never hardcoded past dates!
+  const defaultTimingRange = useMemo(() => getDefaultTimingRange(todayStr, 3), [todayStr]);
+  const [finderStart, setFinderStart] = useState(() => defaultTimingRange.start);
+  const [finderEnd, setFinderEnd] = useState(() => defaultTimingRange.end);
   const [finderSelectedWinId, setFinderSelectedWinId] = useState(null);
   const [finderDayRows, setFinderDayRows] = useState([]);
   const [finderSelectedDay, setFinderSelectedDay] = useState(null);
   const [finderLagnaRows, setFinderLagnaRows] = useState([]);
+  const [finderSookshmaRows, setFinderSookshmaRows] = useState([]);
   const [finderScanMeta, setFinderScanMeta] = useState(null);
+  const [timingEventLoc, setTimingEventLoc] = useState(null);
+  const [useLiveRPsInTiming, setUseLiveRPsInTiming] = useState(false);
+  const [lagnaStepMin, setLagnaStepMin] = useState(2);
+  const [calibPreset, setCalibPreset] = useState('coarse');
   const [isScanningTiming, setIsScanningTiming] = useState(false);
   const [isSweepingBtr, setIsSweepingBtr] = useState(false);
   const [blindEventIds, setBlindEventIds] = useState(['h7_marriage', 'h10_promotion', 'h9_foreign_travel', 'h7_divorce']);
@@ -178,9 +201,10 @@ export default function App() {
     setFinderDayRows([]);
     setFinderSelectedDay(null);
     setFinderLagnaRows([]);
+    setFinderSookshmaRows([]);
     setFinderScanMeta(null);
     setFinderSelectedWinId(null);
-  }, [birth.dob, birth.tob, birth.lat, birth.lon, birth.tzName, birth.tzOverride, selectedEventId, finderStart, finderEnd, ayanMode, dashaYearDays, rotateHouse]);
+  }, [birth.dob, birth.tob, birth.lat, birth.lon, birth.tzName, birth.tzOverride, selectedEventId, finderStart, finderEnd, ayanMode, dashaYearDays, rotateHouse, timingEventLoc, useLiveRPsInTiming]);
 
   // Clear stale BTR calibration table when switching charts
   useEffect(() => {
@@ -213,21 +237,38 @@ export default function App() {
     setOriginalTob(profileData.tob);
     setRotateHouse(1);
     setRestoredDraftBanner(null);
+    setShowWelcome(false);
+    setHasUserEdited(false);
+    // Smart timing window: if loading a historical chart (e.g. 1929 Jackie / 1960 Senna), align range to its first stored event!
+    const firstEv = profileData?.events?.[0];
+    if (firstEv?.date && firstEv.date < '2015-01-01') {
+      const r = getEventWindowRange(firstEv.date, 2);
+      setFinderStart(r.start);
+      setFinderEnd(r.end);
+    } else {
+      const r = getDefaultTimingRange(todayStr, 3);
+      setFinderStart(r.start);
+      setFinderEnd(r.end);
+    }
     if (label) notify(`Loaded ${label}`, { canUndo: true });
-  }, [captureUndoSnapshot, notify]);
+  }, [captureUndoSnapshot, todayStr, notify]);
 
   const handleNewChart = useCallback(() => {
     captureUndoSnapshot();
-    // Smart Default: inherit user's preferred judgment city/timezone instead of hardcoded city!
     const fresh = createBlankBirthProfile(judgmentLoc || CITY_PRESETS[1]);
     setBirth(fresh);
     setOriginalDob(fresh.dob);
     setOriginalTob(fresh.tob);
     setRotateHouse(1);
     setRestoredDraftBanner(null);
+    setShowWelcome(false);
+    setHasUserEdited(true);
     setEditBirthOpen(true);
+    const r = getDefaultTimingRange(todayStr, 3);
+    setFinderStart(r.start);
+    setFinderEnd(r.end);
     notify('Started new chart using your default city.', { canUndo: true });
-  }, [captureUndoSnapshot, judgmentLoc, notify]);
+  }, [captureUndoSnapshot, judgmentLoc, todayStr, notify]);
 
   const birthDobValid = useMemo(() => isValidDateStr(birth.dob), [birth.dob]);
   const birthTobValid = useMemo(() => isValidTimeStr(birth.tob), [birth.tob]);
@@ -240,6 +281,17 @@ export default function App() {
     [birth, birthDobValid, birthTobValid, originalDob, originalTob]
   );
   const unsavedDirty = useMemo(() => hasUnsavedChanges(savedCharts, birth), [savedCharts, birth]);
+
+  // v8.1 Exit Safety Guard: Warn gently before leaving page if user edited a chart without saving to Library
+  useEffect(() => {
+    if (!hasUserEdited || !unsavedDirty) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUserEdited, unsavedDirty]);
 
   const overrideCount = useMemo(() => countManualOverrides(manualOverrides), [manualOverrides]);
 
@@ -261,22 +313,33 @@ export default function App() {
     return { d, pr };
   }, [chart, safeBirthForCast, todayStr, selectedEvent.primary, dashaYearDays]);
 
-  const stage2Eras = useMemo(
-    () => evaluateStage2ErasInRange(chart, kc, finderStart, finderEnd, selectedEvent, dashaYearDays),
-    [chart, kc, finderStart, finderEnd, selectedEvent, dashaYearDays]
+  const liveRP = useMemo(
+    () => computeLiveRulingPlanets(judgmentLoc || safeBirthForCast, rpNow, ayanMode),
+    [judgmentLoc, safeBirthForCast, rpNow, ayanMode]
   );
 
-  const finderWindows = useMemo(
-    () => enumerateQualifyingWindows(chart, kc, selectedEvent, finderStart, finderEnd, dashaYearDays, 40),
-    [chart, kc, selectedEvent, finderStart, finderEnd, dashaYearDays]
+  const finderRankResult = useMemo(
+    () => rankEventWindows(chart, kc, safeBirthForCast, selectedEvent, finderStart, finderEnd, {
+      ayanMode,
+      dashaYearDays,
+      eventLoc: timingEventLoc,
+      liveRPs: liveRP,
+      useLiveRPs: useLiveRPsInTiming,
+    }),
+    [chart, kc, safeBirthForCast, selectedEvent, finderStart, finderEnd, ayanMode, dashaYearDays, timingEventLoc, liveRP, useLiveRPsInTiming]
   );
+  const stage2Eras = useMemo(
+    () => finderRankResult.eras || evaluateStage2ErasInRange(chart, kc, finderStart, finderEnd, selectedEvent),
+    [finderRankResult, chart, kc, finderStart, finderEnd, selectedEvent]
+  );
+  const finderWindows = finderRankResult.windows;
   const activeWin = useMemo(
     () => finderWindows.find((w) => w.id === finderSelectedWinId) || finderWindows[0] || null,
     [finderWindows, finderSelectedWinId]
   );
   const stage4Data = useMemo(
-    () => evaluateProgressedLock(chart, kc, safeBirthForCast, activeWin, selectedEvent, dashaYearDays),
-    [chart, kc, safeBirthForCast, activeWin, selectedEvent, dashaYearDays]
+    () => activeWin?.stage4 || evaluateProgressedLock(chart, kc, safeBirthForCast, activeWin, selectedEvent, 365.25, timingEventLoc),
+    [chart, kc, safeBirthForCast, activeWin, selectedEvent, timingEventLoc]
   );
 
   const handleRunStage5And6 = useCallback((win) => {
@@ -285,27 +348,41 @@ export default function App() {
     setIsScanningTiming(true);
     setTimeout(() => {
       try {
-        const { hits, lagnaHits, scannedDays, totalWindowDays } = sweepStage5And6(
-          chart, kc, safeBirthForCast, win, selectedEvent, { ayanMode, dashaYearDays }
+        const { hits, lagnaHits, sookshmaWindows, scannedDays, totalWindowDays, totalQualifyingDays } = sweepStage5And6(
+          chart, kc, safeBirthForCast, win, selectedEvent, {
+            ayanMode,
+            dashaYearDays,
+            eventLoc: timingEventLoc,
+            liveRPs: liveRP,
+            useLiveRPs: useLiveRPsInTiming,
+            stepMin: lagnaStepMin,
+          }
         );
         setFinderDayRows(hits);
         setFinderSelectedDay(hits[0]?.date || win.startStr);
         setFinderLagnaRows(lagnaHits);
-        setFinderScanMeta({ scannedDays, totalWindowDays });
-        notify(`Stage 5–6 complete: ${hits.length} transit day(s), ${lagnaHits.length} Lagna slot(s).`);
+        setFinderSookshmaRows(sookshmaWindows || []);
+        setFinderScanMeta({ scannedDays, totalWindowDays, totalQualifyingDays });
+        notify(`Stage 5–6 complete: ${hits.length} of ${totalQualifyingDays} qualifying day(s), ${lagnaHits.length} bounded Lagna slot(s).`);
       } finally {
         setIsScanningTiming(false);
       }
     }, 20);
-  }, [chart, kc, safeBirthForCast, selectedEvent, ayanMode, dashaYearDays, isScanningTiming, notify]);
+  }, [chart, kc, safeBirthForCast, selectedEvent, ayanMode, dashaYearDays, timingEventLoc, liveRP, useLiveRPsInTiming, lagnaStepMin, isScanningTiming, notify]);
 
-  // UX Fix #2: Clicking ANY qualifying day in Stage 5 immediately sweeps Stage 6 24-Hr Lagna for THAT exact day!
-  const handleSelectStage5Day = useCallback((dateStr) => {
+  const handleSelectStage5Day = useCallback((dateStr, stepOverride = null) => {
     if (!dateStr) return;
     setFinderSelectedDay(dateStr);
-    const lagnaHits = sweepDailyLagna(chart, kc, safeBirthForCast, dateStr, selectedEvent, { ayanMode, dashaYearDays });
+    const lagnaHits = sweepDailyLagna(chart, kc, safeBirthForCast, dateStr, selectedEvent, {
+      ayanMode,
+      dashaYearDays,
+      eventLoc: timingEventLoc,
+      liveRPs: liveRP,
+      useLiveRPs: useLiveRPsInTiming,
+      stepMin: stepOverride || lagnaStepMin,
+    });
     setFinderLagnaRows(lagnaHits);
-  }, [chart, kc, safeBirthForCast, selectedEvent, ayanMode, dashaYearDays]);
+  }, [chart, kc, safeBirthForCast, selectedEvent, ayanMode, dashaYearDays, timingEventLoc, liveRP, useLiveRPsInTiming, lagnaStepMin]);
 
   // Seamless jump from any date/slot straight into Progression & Transit Inspector
   const handleInspectDate = useCallback((dateStr, timeStr = '12:00:00', sub = 'transit') => {
@@ -323,17 +400,27 @@ export default function App() {
 
   const handleRunCalibration = useCallback(() => {
     if (isSweepingBtr) return;
+    const presetCfg = calibPreset === 'fine'
+      ? { rangeSec: 15, stepSec: 1, label: '±15s (1s Prana)' }
+      : calibPreset === 'medium'
+        ? { rangeSec: 60, stepSec: 5, label: '±60s (5s step)' }
+        : { rangeSec: 120, stepSec: 15, label: '±2m (15s step)' };
     setIsSweepingBtr(true);
     setTimeout(() => {
       try {
-        const rows = runMultiEventCalibrationSweep(safeBirthForCast, { ayanMode, dashaYearDays });
+        const rows = runMultiEventCalibrationSweep(safeBirthForCast, {
+          ayanMode,
+          dashaYearDays,
+          rangeSec: presetCfg.rangeSec,
+          stepSec: presetCfg.stepSec,
+        });
         setCalibRows(rows);
-        notify('5-Clock Multi-Event ±2m calibration sweep completed.');
+        notify(`5-Clock Multi-Event ${presetCfg.label} calibration sweep completed.`);
       } finally {
         setIsSweepingBtr(false);
       }
     }, 20);
-  }, [safeBirthForCast, ayanMode, dashaYearDays, isSweepingBtr, notify]);
+  }, [safeBirthForCast, ayanMode, dashaYearDays, calibPreset, isSweepingBtr, notify]);
 
   const handleSaveChart = () => {
     if (!formValidation.valid) {
@@ -350,13 +437,14 @@ export default function App() {
     setOriginalDob(entry.data.dob);
     setOriginalTob(entry.data.tob);
     setSavedCharts(next);
+    setHasUserEdited(false);
     try { localStorage.setItem(STORAGE_KEY_CHARTS, JSON.stringify(next)); } catch { /* noop */ }
     notify(updated ? `Updated "${entry.data.name}" in library.` : `Saved "${entry.data.name}" locally.`);
   };
 
   const handleCopySummary = () => {
     const displayName = formatChartDisplayName(birth);
-    const txt = `S.P. Khullar KCIL v7.11.1 | ${displayName} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v8.1.1 | ${displayName} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
@@ -375,40 +463,82 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.11.1
+                S.P. Khullar KCIL Workstation v8.1.1
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
-                <span>Strict Book Engine • <b>{chart.engine}</b></span>
-                <span
-                  title={`swisseph-wasm v${getSwissStatus().packageVersion} (SwissEph ${getSwissStatus().version})`}
-                  className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${chart.usingSwiss ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}
-                >
-                  {chart.usingSwiss ? 'swisseph-wasm 1.1 Active' : 'Analytical Fallback'}
-                </span>
+                {simpleMode ? (
+                  <>
+                    <span>Plain-English Life &amp; Timing Guide</span>
+                    <span className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${chart.usingSwiss ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}>
+                      {chart.usingSwiss ? 'High Precision Active' : 'Loading Precision Engine...'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>Strict Book Engine • <b>{chart.engine}</b></span>
+                    <span
+                      title={`swisseph-wasm v${getSwissStatus().packageVersion} (SwissEph ${getSwissStatus().version})`}
+                      className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${chart.usingSwiss ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}
+                    >
+                      {chart.usingSwiss ? 'swisseph-wasm 1.1 Active' : 'Analytical Fallback'}
+                    </span>
+                  </>
+                )}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <button type="button" onClick={() => setGuideMode((v) => !v)} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${guideMode ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
-              <HelpCircle className="w-3.5 h-3.5" /> Guide: {guideMode ? 'ON' : 'OFF'}
-            </button>
+            {/* v8.1 Simple / Pro Mode Switch */}
+            <div className={`inline-flex rounded-lg border p-0.5 ${darkMode ? 'border-slate-700 bg-slate-900' : 'border-slate-300 bg-slate-100'}`} role="group" aria-label="Experience Mode">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode('simple');
+                  if (!['overview', 'timing', 'btr'].includes(activeWorkspace)) setActiveWorkspace('overview');
+                }}
+                className={`px-2 py-1 rounded-md font-bold text-[11px] transition ${simpleMode ? 'bg-indigo-600 text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')}`}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('pro')}
+                className={`px-2 py-1 rounded-md font-bold text-[11px] transition ${!simpleMode ? 'bg-indigo-600 text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')}`}
+              >
+                Pro
+              </button>
+            </div>
+            {!simpleMode && (
+              <button type="button" onClick={() => setGuideMode((v) => !v)} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${guideMode ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
+                <HelpCircle className="w-3.5 h-3.5" /> Guide: {guideMode ? 'ON' : 'OFF'}
+              </button>
+            )}
             <button type="button" onClick={() => openLearn('')} className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`}>
-              <BookOpen className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Learn KCIL</span>
+              <BookOpen className="w-3.5 h-3.5" /> <span className="hidden sm:inline">{simpleMode ? 'Help & Guide' : 'Learn KCIL'}</span>
+            </button>
+            {!simpleMode && (
+              <button
+                type="button"
+                onClick={() => setShowManualDrawer(true)}
+                className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${overrideCount > 0 ? 'bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-300' : btnSoftCls}`}
+                title="Manual True Astrology D-M-S Override"
+              >
+                <Sliders className="w-3.5 h-3.5" /> <span className="hidden md:inline">Override{overrideCount > 0 ? ` (${overrideCount})` : ''}</span>
+              </button>
+            )}
+            <button type="button" onClick={handleNewChart} aria-label="Create New Blank Chart" className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`} title="Start a New Blank Chart">
+              <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">New Chart</span>
             </button>
             <button
               type="button"
-              onClick={() => setShowManualDrawer(true)}
-              className={`px-2.5 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${overrideCount > 0 ? 'bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-300' : btnSoftCls}`}
-              title="Manual True Astrology D-M-S Override"
+              onClick={handleSaveChart}
+              aria-label="Save Chart"
+              className={`relative px-2.5 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 ${unsavedDirty && hasUserEdited ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300' : btnSoftCls}`}
+              title={unsavedDirty ? 'Save Chart to Browser Library' : 'Chart Saved'}
             >
-              <Sliders className="w-3.5 h-3.5" /> <span className="hidden md:inline">Override{overrideCount > 0 ? ` (${overrideCount})` : ''}</span>
-            </button>
-            <button type="button" onClick={handleNewChart} aria-label="Create New Blank Chart" className={`px-2 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1 ${btnSoftCls}`} title="Start a New Blank Chart">
-              <Plus className="w-3.5 h-3.5" /> <span className="hidden lg:inline">New</span>
-            </button>
-            <button type="button" onClick={handleSaveChart} aria-label="Save Chart" className={`relative p-1.5 rounded-lg border ${btnSoftCls}`} title={unsavedDirty ? 'Save Chart (unsaved changes)' : 'Chart Saved'}>
               <Save className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{unsavedDirty && hasUserEdited ? 'Save*' : 'Save'}</span>
               {unsavedDirty && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500" />}
             </button>
             <button type="button" onClick={() => setShowSavedDrawer(true)} aria-label="Open Saved Charts Library" className={`p-1.5 rounded-lg border ${btnSoftCls}`} title="Saved Charts Library"><FolderOpen className="w-3.5 h-3.5" /></button>
@@ -420,16 +550,23 @@ export default function App() {
           </div>
         </div>
 
-        {/* 6 STREAMLINED WORKSPACE TABS */}
-        <div className="max-w-7xl mx-auto px-3 sm:px-5 flex overflow-x-auto gap-1 pb-2 text-xs font-bold">
-          {[
-            ['overview', 'Smart Overview', Sparkles],
-            ['timing', 'Exact Timing', Target],
-            ['natal', 'Natal & Domains', Layers],
-            ['progressed', 'Progression & Transit', Activity],
-            ['btr', 'Rectification (BTR)', Shield],
-            ['mth', 'Match, Twins & Horary', Heart],
-          ].map(([id, label, Icon]) => (
+        {/* 3 STREAMLINED BEGINNER TABS (Simple Mode) OR ALL 6 PRO TABS */}
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 flex overflow-x-auto items-center gap-1 pb-2 text-xs font-bold">
+          {(simpleMode
+            ? [
+                ['overview', 'My Summary', Sparkles],
+                ['timing', 'When Will It Happen?', Target],
+                ['btr', 'Check My Birth Time', Shield],
+              ]
+            : [
+                ['overview', 'Smart Overview', Sparkles],
+                ['timing', 'Exact Timing', Target],
+                ['natal', 'Natal & Domains', Layers],
+                ['progressed', 'Progression & Transit', Activity],
+                ['btr', 'Rectification (BTR)', Shield],
+                ['mth', 'Match, Twins & Horary', Heart],
+              ]
+          ).map(([id, label, Icon]) => (
             <button
               key={id}
               type="button"
@@ -443,6 +580,15 @@ export default function App() {
               <Icon className="w-3.5 h-3.5" /> {label}
             </button>
           ))}
+          {simpleMode && (
+            <button
+              type="button"
+              onClick={() => setViewMode('pro')}
+              className={`ml-auto px-2.5 py-1.5 rounded-xl whitespace-nowrap text-[11px] font-semibold transition ${darkMode ? 'text-indigo-300 hover:bg-slate-800' : 'text-indigo-600 hover:bg-indigo-50'}`}
+            >
+              + All 6 Pro Tabs (Charts, Match &amp; Horary) →
+            </button>
+          )}
         </div>
       </header>
 
@@ -466,37 +612,56 @@ export default function App() {
       <section className="hidden print:block p-6 text-black bg-white space-y-4 text-xs">
         <div className="border-b-2 border-slate-900 pb-2 flex justify-between items-baseline">
           <div>
-            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.11.1)</h1>
+            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v8.1.1)</h1>
             <p className="text-[11px]">Engine: {chart.engine} • Ayanamsa: {chart.ayanDMS} ({ayanMode}) • Dasha Year: {dashaYearDays}d</p>
           </div>
           <div className="text-right font-mono text-[11px]">Generated: {todayStr}</div>
         </div>
         <div className="grid grid-cols-2 gap-3 border rounded p-3">
-          <div><b>Native:</b> {formatChartDisplayName(birth)} ({birth.gender})</div>
-          <div><b>DOB / TOB:</b> {birth.dob} {birth.tob}</div>
-          <div><b>Place:</b> {birth.place} ({birth.lat}, {birth.lon})</div>
-          <div><b>Ascendant:</b> {toSignDMS(chart.cusps[0].deg)} ({chart.cusps[0].rl}-{chart.cusps[0].stl}-{chart.cusps[0].sl}-{chart.cusps[0].ssl}, Arc {chart.cusps[0].ssArcPct}%)</div>
-          <div><b>BTR Gates (L13):</b> {btrIntegrity.score}/5 (G1:{btrIntegrity.g1 ? '✓' : '✗'} G2:{btrIntegrity.g2 ? '✓' : '✗'} G3:{btrIntegrity.g3 ? '✓' : '✗'} G4:{btrIntegrity.g4 ? '✓' : '✗'} G5:{btrIntegrity.g5 ? '✓' : '✗'})</div>
-          <div><b>Current Dasha ({todayStr}):</b> {liveNow.d.MD}-{liveNow.d.AD}-{liveNow.d.PD}-{liveNow.d.SD}-{liveNow.d.PrD}</div>
+          <div><b>Name:</b> {formatChartDisplayName(birth)} ({birth.gender === 'M' ? 'Male' : 'Female'})</div>
+          <div><b>Birth Date &amp; Time:</b> {formatFriendlyDate(birth.dob)} at {birth.tob}</div>
+          <div><b>Birth Place:</b> {birth.place}</div>
+          <div><b>Birth-Time Confidence:</b> {btrIntegrity.score}/5 checks passed</div>
+          <div className="col-span-2"><b>Active Planetary Cycle ({formatFriendlyDate(todayStr)}):</b> {formatPlanetChain([liveNow.d.MD, liveNow.d.AD, liveNow.d.PD])}</div>
         </div>
-        <div className="border rounded p-3 space-y-1">
-          <div className="font-bold text-sm">Primary Query: {selectedEvent.name} → Verdict: {natalPromise.overall}</div>
-          <div className="font-mono">Asc SSL ({natalPromise.ascSSL}): {natalPromise.ascEval.status} • H{selectedEvent.primary} SSL ({natalPromise.priSSL}): {natalPromise.priEval.status}</div>
+        <div className="border rounded p-3 space-y-1.5">
+          <div className="font-bold text-sm">Topic Checked: {selectedEvent.name} — Verdict: {getPlainStatusLabel(natalPromise.overall)} ({natalPromise.overall})</div>
+          <p>{natalPromise.strength?.summary}</p>
           {finderWindows.length > 0 && (
             <div className="pt-1">
-              <b>Top Qualifying MD–AD–PD Windows ({finderStart} to {finderEnd}):</b>
-              <ul className="list-disc pl-4 mt-1 font-mono">
-                {finderWindows.slice(0, 8).map((w) => (
-                  <li key={w.id}>{w.startStr} → {w.endStr}: {w.md}-{w.ad}-{w.pd} ({w.mStatus}/{w.aStatus}/{w.pStatus})</li>
+              <b>Top Predicted Date Windows ({formatFriendlyDateRange(finderStart, finderEnd)}):</b>
+              <ul className="list-disc pl-4 mt-1 space-y-0.5">
+                {finderWindows.slice(0, 6).map((w) => (
+                  <li key={w.id}>
+                    <b>{formatFriendlyDateRange(w.startStr, w.endStr)}</b> — {w.convergenceScore}% Match ({formatPlanetChain([w.md, w.ad, w.pd])})
+                  </li>
                 ))}
               </ul>
             </div>
           )}
         </div>
+        <div className="border rounded p-3 text-[10px] font-mono space-y-0.5">
+          <div className="font-bold">Technical KCIL Appendix</div>
+          <div>Ascendant: {toSignDMS(chart.cusps[0].deg)} ({chart.cusps[0].rl}-{chart.cusps[0].stl}-{chart.cusps[0].sl}-{chart.cusps[0].ssl}, Arc {chart.cusps[0].ssArcPct}%) | BTR G1–G5: {btrIntegrity.g1 ? '✓' : '✗'}{btrIntegrity.g2 ? '✓' : '✗'}{btrIntegrity.g3 ? '✓' : '✗'}{btrIntegrity.g4 ? '✓' : '✗'}{btrIntegrity.g5 ? '✓' : '✗'}</div>
+          <div>Asc SSL ({natalPromise.ascSSL}): {natalPromise.ascEval.status} • H{selectedEvent.primary} SSL ({natalPromise.priSSL}): {natalPromise.priEval.status} • 5-Level Dasha: {liveNow.d.MD}-{liveNow.d.AD}-{liveNow.d.PD}-{liveNow.d.SD}-{liveNow.d.PrD}</div>
+        </div>
       </section>
 
       <main className="print:hidden max-w-7xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
         {/* v7.7 Stage 1 Guardrail Banners: Analytical Fallback / Moshier, Pre-1950 LMT, & SwissEph 1800-2400 Range */}
+        {showWelcome && (
+          <WelcomeOnboardingCard
+            onEnterOwnDetails={() => handleNewChart()}
+            onApproxTimeHelp={() => {
+              setShowWelcome(false);
+              setActiveWorkspace('btr');
+              setBtrSub('easy');
+            }}
+            onExploreSample={() => setShowWelcome(false)}
+            darkMode={darkMode}
+          />
+        )}
+
         {restoredDraftBanner && (
           <div className="rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-3.5 py-2 text-xs text-indigo-800 dark:text-indigo-200 flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -527,20 +692,22 @@ export default function App() {
         {(!chart.usingSwiss || chart.usedMoshier) && (
           <div className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
             <span>
-              <b>Ephemeris Precision Warning:</b> {chart.usedMoshier ? 'SwissEph fell back to Moshier mode.' : 'Analytical Keplerian fallback active (swisseph-wasm 1.1 not loaded).'} Sub-Sub (SSL) &amp; Prana (SSSS) BTR claims require full SWIEPH precision.
+              {simpleMode
+                ? <><b>High-Precision Calculator Notice:</b> The high-precision astronomy engine is still loading (or using a backup estimate). Tap <b>Retry</b> if this message stays visible.</>
+                : <><b>Ephemeris Precision Warning:</b> {chart.usedMoshier ? 'SwissEph fell back to Moshier mode.' : 'Analytical Keplerian fallback active (swisseph-wasm 1.1 not loaded).'} Sub-Sub (SSL) &amp; Prana (SSSS) BTR claims require full SWIEPH precision.</>}
             </span>
             {!chart.usingSwiss && (
               <button
                 type="button"
                 onClick={() => {
                   retrySwissEph().then((swe) => {
-                    if (swe) { setSwissLoaded(true); notify('swisseph-wasm 1.1 initialized.'); }
-                    else notify('swisseph-wasm retry failed; analytical fallback remains active.');
+                    if (swe) { setSwissLoaded(true); notify('High-precision astronomy engine active.'); }
+                    else notify('Engine retry failed; backup estimator remains active.');
                   });
                 }}
                 className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] hover:bg-amber-700"
               >
-                Retry WASM
+                {simpleMode ? 'Retry' : 'Retry WASM'}
               </button>
             )}
           </div>
@@ -548,7 +715,9 @@ export default function App() {
         {birth.dob && birth.dob < '1950-01-01' && (birth.tzOverride === '' || birth.tzOverride === undefined) && birth.tzName !== 'LMT' && (
           <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
             <span>
-              <b>Historical Pre-1950 Timezone Notice ({birth.dob}):</b> Browser timezone databases may use a capital city’s LMT instead of <b>{birth.place}</b>’s longitude ({Number(birth.lon).toFixed(2)}°). Use Local Mean Time (LMT) or a manual UTC offset.
+              {simpleMode
+                ? <><b>Older Birth Year Notice ({birth.dob}):</b> Before 1950, many cities used local sun time instead of modern timezones. Tap <b>Use Local Sun Time</b> for higher accuracy.</>
+                : <><b>Historical Pre-1950 Timezone Notice ({birth.dob}):</b> Browser timezone databases may use a capital city’s LMT instead of <b>{birth.place}</b>’s longitude ({Number(birth.lon).toFixed(2)}°). Use Local Mean Time (LMT) or a manual UTC offset.</>}
             </span>
             <button
               type="button"
@@ -571,18 +740,26 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-extrabold text-sm">{formatChartDisplayName(birth)} ({birth.gender})</span>
               <span className={`font-mono ${mutedCls}`}>{safeBirthForCast.dob} <b>{safeBirthForCast.tob}</b> • {birth.place} ({birth.tzOverride !== '' && birth.tzOverride !== undefined ? `UTC${Number(birth.tzOverride) >= 0 ? '+' : ''}${birth.tzOverride}` : birth.tzName})</span>
-              <span className={`px-2 py-0.5 rounded-md font-bold ${!formValidation.valid ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300' : 'bg-indigo-500/10 text-indigo-500'}`}>
-                {!formValidation.valid
-                  ? `Paused (${formValidation.errorCount} field error${formValidation.errorCount > 1 ? 's' : ''})`
-                  : `Asc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})`}
-              </span>
+              {!formValidation.valid ? (
+                <span className="px-2 py-0.5 rounded-md font-bold bg-rose-500/15 text-rose-600 dark:text-rose-300">
+                  Paused ({formValidation.errorCount} field error{formValidation.errorCount > 1 ? 's' : ''})
+                </span>
+              ) : !simpleMode ? (
+                <span className="px-2 py-0.5 rounded-md font-bold bg-indigo-500/10 text-indigo-500">
+                  Asc: {toSignDMS(chart.cusps[0].deg)} ({chart.cusps[0].rl}-{chart.cusps[0].stl}-{chart.cusps[0].sl}-{chart.cusps[0].ssl})
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-md font-bold bg-indigo-500/10 text-indigo-500">
+                  Rising Sign: {chart.cusps[0].sign}
+                </span>
+              )}
               <button
                 type="button"
-                onClick={() => setActiveWorkspace('btr')}
-                title="Open Birth Time Rectification (BTR)"
+                onClick={() => { setActiveWorkspace('btr'); if (simpleMode) setBtrSub('easy'); }}
+                title="Check or verify birth-time accuracy"
                 className={`px-2 py-0.5 rounded-md font-bold transition hover:opacity-80 ${btrIntegrity.score >= 4 ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}
               >
-                BTR {btrIntegrity.score}/5
+                {simpleMode ? `Time Accuracy: ${btrIntegrity.score}/5` : `BTR ${btrIntegrity.score}/5`}
               </button>
               {autosaveState.status === 'error' ? (
                 <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold text-[10px]" title="Export JSON from Saved Charts to back up">
@@ -606,28 +783,35 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <select
-                aria-label="Load Book Reference Chart"
-                value=""
-                onChange={(e) => {
-                  const ref = BOOK_REFERENCE_CHARTS.find((c) => c.id === e.target.value);
-                  if (ref) loadBirthProfile(ref.data, ref.label);
-                }}
-                className={`px-2 py-1 rounded-lg border text-[11px] font-semibold max-w-[148px] ${inputCls}`}
-              >
-                <option value="">Book Charts...</option>
-                {BOOK_REFERENCE_CHARTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
-              {[-60, -10, -1, 1, 10, 60].map((sec) => (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => setBirth((b) => { const sh = shiftDateTime(b.dob, b.tob, sec); return { ...b, dob: sh.dob, tob: sh.tob }; })}
-                  className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold ${btnSoftCls}`}
-                >
-                  {sec > 0 ? `+${sec === 60 ? '1m' : `${sec}s`}` : `${sec === -60 ? '-1m' : `${sec}s`}`}
-                </button>
-              ))}
+              {!simpleMode && (
+                <>
+                  <select
+                    aria-label="Load Book Reference Chart"
+                    value=""
+                    onChange={(e) => {
+                      const ref = BOOK_REFERENCE_CHARTS.find((c) => c.id === e.target.value);
+                      if (ref) loadBirthProfile(ref.data, ref.label);
+                    }}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-semibold max-w-[148px] ${inputCls}`}
+                  >
+                    <option value="">Book Charts...</option>
+                    {BOOK_REFERENCE_CHARTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                  {[-60, -10, -1, 1, 10, 60].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => {
+                        setHasUserEdited(true);
+                        setBirth((b) => { const sh = shiftDateTime(b.dob, b.tob, sec); return { ...b, dob: sh.dob, tob: sh.tob }; });
+                      }}
+                      className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold ${btnSoftCls}`}
+                    >
+                      {sec > 0 ? `+${sec === 60 ? '1m' : `${sec}s`}` : `${sec === -60 ? '-1m' : `${sec}s`}`}
+                    </button>
+                  ))}
+                </>
+              )}
               {tobModified && (
                 <button
                   type="button"
@@ -653,7 +837,7 @@ export default function App() {
           {editBirthOpen && (
             <BirthProfileForm
               birth={birth}
-              setBirth={setBirth}
+              setBirth={(updater) => { setHasUserEdited(true); setBirth(updater); }}
               originalDob={originalDob}
               originalTob={originalTob}
               todayStr={todayStr}
@@ -664,8 +848,9 @@ export default function App() {
               onFormValidationChange={setFormValidation}
               onDone={() => setEditBirthOpen(false)}
               onOpenEasyBtr={() => { setEditBirthOpen(false); setActiveWorkspace('btr'); setBtrSub('easy'); }}
-              onOpenHorary={() => { setEditBirthOpen(false); setActiveWorkspace('mth'); setMthSub('horary'); }}
+              onOpenHorary={() => { setEditBirthOpen(false); setViewMode('pro'); setActiveWorkspace('mth'); setMthSub('horary'); }}
               notify={notify}
+              simpleMode={simpleMode}
               darkMode={darkMode}
             />
           )}
@@ -680,11 +865,12 @@ export default function App() {
             liveNow={liveNow}
             todayStr={todayStr}
             practitionerMode={practitionerMode}
+            simpleMode={simpleMode}
             smartQuery={smartQuery}
             setSmartQuery={setSmartQuery}
             onFindDates={handleFindDates}
-            onOpenBtr={() => setActiveWorkspace('btr')}
-            onOpenHorary={() => { setActiveWorkspace('mth'); setMthSub('horary'); }}
+            onOpenBtr={() => { setActiveWorkspace('btr'); if (simpleMode) setBtrSub('easy'); }}
+            onOpenHorary={() => { setViewMode('pro'); setActiveWorkspace('mth'); setMthSub('horary'); }}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}
@@ -700,6 +886,9 @@ export default function App() {
             todayStr={todayStr}
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}
+            simpleMode={simpleMode}
+            rotateHouse={rotateHouse}
+            setRotateHouse={setRotateHouse}
             timingSub={timingSub}
             setTimingSub={setTimingSub}
             selectedEventId={selectedEventId}
@@ -711,13 +900,22 @@ export default function App() {
             finderEnd={finderEnd}
             setFinderEnd={setFinderEnd}
             stage2Eras={stage2Eras}
+            finderRankResult={finderRankResult}
             finderWindows={finderWindows}
             activeWin={activeWin}
             stage4Data={stage4Data}
             finderDayRows={finderDayRows}
             finderSelectedDay={finderSelectedDay}
             finderLagnaRows={finderLagnaRows}
+            finderSookshmaRows={finderSookshmaRows}
             finderScanMeta={finderScanMeta}
+            timingEventLoc={timingEventLoc}
+            setTimingEventLoc={setTimingEventLoc}
+            useLiveRPsInTiming={useLiveRPsInTiming}
+            setUseLiveRPsInTiming={setUseLiveRPsInTiming}
+            liveRP={liveRP}
+            lagnaStepMin={lagnaStepMin}
+            setLagnaStepMin={setLagnaStepMin}
             isScanningTiming={isScanningTiming}
             onRunStage5And6={handleRunStage5And6}
             onSelectStage5Day={handleSelectStage5Day}
@@ -789,6 +987,7 @@ export default function App() {
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}
             btrIntegrity={btrIntegrity}
+            simpleMode={simpleMode}
             btrSub={btrSub}
             setBtrSub={setBtrSub}
             judgmentLoc={judgmentLoc}
@@ -798,6 +997,8 @@ export default function App() {
             calibRows={calibRows}
             isSweepingBtr={isSweepingBtr}
             onRunCalibration={handleRunCalibration}
+            calibPreset={calibPreset}
+            setCalibPreset={setCalibPreset}
             newEvLabel={newEvLabel}
             setNewEvLabel={setNewEvLabel}
             newEvDate={newEvDate}

@@ -253,7 +253,7 @@ export default function NatalDomainsTab({
               <input
                 value={matrixQuery}
                 onChange={(e) => setMatrixQuery(e.target.value)}
-                placeholder="Search 125 queries..."
+                placeholder="Search 126 queries..."
                 className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}
               />
               <select value={matrixHouse} onChange={(e) => setMatrixHouse(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}>

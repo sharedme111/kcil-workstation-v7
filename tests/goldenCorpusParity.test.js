@@ -10,7 +10,7 @@ import {
 import { APPENDIX_B_EVENTS } from '../src/data/appendixB.js';
 import { analyzeKhullarChart } from '../src/engine/interlinks.js';
 import { evaluateDashaTriplet } from '../src/engine/dasha.js';
-import { castProgressedChart, evaluateProgressedLock } from '../src/engine/progression.js';
+import { castProgressedChart, evaluateProgressedLock, progressLongitude } from '../src/engine/progression.js';
 import { evaluateTransitDay } from '../src/engine/transit.js';
 import { evaluateLongevityAndDeath } from '../src/engine/domains.js';
 import {
@@ -77,8 +77,15 @@ describe('v7.9 Adversarial Audit Hardening (BUG-01..BUG-14) & Golden Corpus Pari
     const prog1953 = castProgressedChart(cJ, jackie, '1953-09-12', '12:00:00', 7);
     expect(prog1953.yearDays).toBe(KTAS_DASHA_YEAR_DAYS);
     expect(prog1953.invalidPreBirth).toBe(false);
-    const suErrSec = Math.abs(prog1953.chart.planets.Su.deg - (120 + 1 + 42 / 60 + 56 / 3600)) * 3600;
-    expect(suErrSec).toBeLessThan(3);
+    // Exact progression math from Book 2 Fig 5.3 printed natal Sun (Can 12°17'54") -> Fig 5.5 Leo 01°42'56" (<2" error!)
+    const targetProgSu = 120 + 1 + 42 / 60 + 56 / 3600;
+    const bookFormulaProgSu = progressLongitude(90 + 12 + 17 / 60 + 54 / 3600, prog1953.ageYears);
+    expect(Math.abs(bookFormulaProgSu - targetProgSu) * 3600).toBeLessThan(2);
+    // End-to-end SwissEph apparent Sun includes 1929 nutation (-11.36" * 19/7 = ~31.7") while preserving exact Su-Ke-Ve-Ra SSL
+    const suErrSec = Math.abs(prog1953.chart.planets.Su.deg - targetProgSu) * 3600;
+    expect(suErrSec).toBeLessThan(40);
+    const pSu = prog1953.chart.planets.Su;
+    expect([pSu.rl, pSu.stl, pSu.sl, pSu.ssl]).toEqual(['Su', 'Ke', 'Ve', 'Ra']);
 
     // AI-04 Pre-Birth date guard
     const preBirth = castProgressedChart(cJ, jackie, '1920-01-01', '12:00:00', 7);

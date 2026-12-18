@@ -255,7 +255,7 @@ export function evaluateDashaTriplet(chart, kc, md, ad, pd, ev) {
   };
 }
 
-export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 40) {
+export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 200) {
   const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
   const out = [];
 
@@ -276,6 +276,103 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
       });
     }
     if (out.length >= limit) break;
+  }
+  return out;
+}
+
+// v8.0 Sookshma (SD — Days) & Prana (PrD — Hours) Qualification Evaluator
+// Resolves sub-Antara timing (e.g., Kalamsa Ch. 14 Ex 3 Marriage vs Divorce 17 days apart in the same Me-Mo-Ve Antara!)
+export function evalSubPeriodLord(chart, kc, lord, ev, opts = {}) {
+  const { strictEssential = false, allowSupport = true } = opts;
+  const isNode = (p) => p === 'Ra' || p === 'Ke';
+  const hasNodeSub = (p) => isNode(kc.analysis[p]?.effectiveSub);
+  const subOpts = {
+    markeshAll3: Boolean(ev.isDeath),
+    strictDashaEssential: strictEssential,
+  };
+  let res = evalPeriodLordKhullar(chart, kc, lord, ev, subOpts);
+  if (!ev.isDeath && (isNode(lord) || hasNodeSub(lord)) && res.status === 'CONTRADICTORY_NODE') {
+    res = resolveNodeConsonance(chart, kc, lord, ev, subOpts);
+  }
+  if (res.pass || res.denied || !allowSupport || ev.isDeath) return res;
+
+  // Supporting contribution check (Kalamsa Ch. 14 p. 333): SD/PrD signifying relevant cusps without being DENIED
+  const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, chart.badhakaHouse])) : ev.supporting;
+  const relPos = Array.from(new Set([ev.primary, ...supporting]));
+  const a = kc.analysis[lord];
+  if (a) {
+    const hitsPrimaryOrSup = relPos.some((h) => a.inv.includes(h) || a.com.includes(h));
+    const hitsEnd = relPos.some((h) => a.end.includes(h));
+    if (hitsPrimaryOrSup && hitsEnd) {
+      return { ...res, status: 'SUPPORT', pass: true, viaSupport: true };
+    }
+  }
+  return res;
+}
+
+// v8.0: Subdivide any MD-AD-PD Antara window into its exact 9 Sookshma (SD) day-bands with strict qualification!
+export function enumerateSookshmaWindows(birthUtcMs, moonDeg, win, chart, kc, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
+  if (!win) return [];
+  const msPerYr = getMsPerYear(yearDays);
+  const nakSpan = 360 / 27;
+  const nakIdx = Math.floor(norm360(moonDeg) / nakSpan);
+  const fracRem = 1 - ((norm360(moonDeg) - nakIdx * nakSpan) / nakSpan);
+  const firstLord = DASHA_SEQ[nakIdx % 9];
+  const cycleStartMs = birthUtcMs - (1 - fracRem) * DASHA_YRS[firstLord] * msPerYr;
+  const cycle120 = 120 * msPerYr;
+
+  const midMs = (win.startMs + win.endMs) / 2;
+  let offset = midMs - cycleStartMs;
+  while (offset < 0) offset += cycle120;
+  const cycleIdx = Math.floor((midMs - cycleStartMs) / cycle120);
+  const baseCycleMs = cycleStartMs + cycleIdx * cycle120;
+  offset %= cycle120;
+
+  const findExact = (seqStartLord, spanMs, tMs) => {
+    const idx0 = DASHA_SEQ.indexOf(seqStartLord);
+    let cur = 0;
+    for (let i = 0; i < 9; i++) {
+      const lord = DASHA_SEQ[(idx0 + i) % 9];
+      const dur = (spanMs * DASHA_YRS[lord]) / 120;
+      if (tMs < cur + dur || i === 8) return { lord, startMs: cur, durMs: dur, offsetMs: tMs - cur };
+      cur += dur;
+    }
+    return { lord: seqStartLord, startMs: 0, durMs: spanMs, offsetMs: 0 };
+  };
+
+  const md = findExact(firstLord, cycle120, offset);
+  const ad = findExact(md.lord, md.durMs, md.offsetMs);
+  const pd = findExact(ad.lord, ad.durMs, ad.offsetMs);
+  const pdStartAbs = baseCycleMs + md.startMs + ad.startMs + pd.startMs;
+
+  const sdIdx0 = DASHA_SEQ.indexOf(pd.lord);
+  let sdCursor = pdStartAbs;
+  const out = [];
+  for (let s = 0; s < 9; s++) {
+    const sd = DASHA_SEQ[(sdIdx0 + s) % 9];
+    const sdDur = (pd.durMs * DASHA_YRS[sd]) / 120;
+    const sdEnd = sdCursor + sdDur;
+    if (sdEnd >= win.startMs && sdCursor <= win.endMs) {
+      const clampedStart = Math.max(sdCursor, win.startMs);
+      const clampedEnd = Math.min(sdEnd, win.endMs);
+      const sdEval = evalSubPeriodLord(chart, kc, sd, ev, { strictEssential: false, allowSupport: true });
+      out.push({
+        id: `${win.md}-${win.ad}-${win.pd}-${sd}-${Math.round(sdCursor)}`,
+        md: win.md,
+        ad: win.ad,
+        pd: win.pd,
+        sd,
+        startMs: clampedStart,
+        endMs: clampedEnd,
+        startStr: new Date(clampedStart).toISOString().slice(0, 10),
+        endStr: new Date(clampedEnd).toISOString().slice(0, 10),
+        durationDays: Number(((clampedEnd - clampedStart) / 86400000).toFixed(1)),
+        status: sdEval.status,
+        pass: sdEval.pass,
+        denied: sdEval.denied,
+      });
+    }
+    sdCursor = sdEnd;
   }
   return out;
 }
