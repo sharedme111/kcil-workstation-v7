@@ -20,6 +20,8 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
   const pd = chart.planets[idp];
   const primary = ev.primary;
   const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, chart.badhakaHouse])) : ev.supporting;
+  // v7.9.3 Bug #1 Fix (Kalamsa Ch. 6 & 14; YTH Ch. 5-6): For death events, both House 1 (life) & House 8 (longevity/death) act as primary cusps
+  const primaries = ev.isDeath ? [1, 8] : [primary];
   const relPos = new Set([primary, ...supporting]);
   const negSet = new Set((ev.negation || []).filter((h) => !relPos.has(h)));
   const favFromPrimary = relativeFavourableSet(primary);
@@ -49,15 +51,26 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
         const endFavRel = end.filter((h) => favFromPrimary.has(h) && !negSet.has(h));
         const endNeg = end.filter((h) => negSet.has(h));
 
-        const directSupport = invSet.has(primary) && supporting.some((h) => comSet.has(h));
-        const directRelFav = invSet.has(primary) && !directSupport && !comSet.has(primary)
+        const hasPriInv = primaries.some((h) => invSet.has(h));
+        const hasPriCom = primaries.some((h) => comSet.has(h));
+        const directSupport = hasPriInv && supporting.some((h) => comSet.has(h) && (!ev.isDeath || !primaries.includes(h)));
+        const directRelFav = hasPriInv && !directSupport && !hasPriCom
           && comFavRel.length > 0 && comNeg.length === 0;
-        const selfPrimaryLink = invSet.has(primary) && comSet.has(primary) && !directSupport;
-        const indirect = supporting.some((h) => invSet.has(h)) && comSet.has(primary);
+        const selfPrimaryLink = hasPriInv && hasPriCom && !directSupport;
+        const indirect = supporting.some((h) => invSet.has(h)) && hasPriCom;
         const necessary = directSupport || directRelFav || indirect || selfPrimaryLink;
 
         const allH = new Set([...inv, ...com, ...end]);
-        const hasAllRel = Array.from(relPos).every((h) => allH.has(h));
+        // v7.9.3 Bug #1 Fix: For 2-3 house events, require 100% of relPos; for 4+ house events (esp. 6-7 house death/suicide),
+        // require a primary cusp + >=2 supporting cusps (including Maraka/Badhaka/12 for death) so repeated death lords don't false-fail!
+        let hasAllRel;
+        if (relPos.size <= 3) {
+          hasAllRel = Array.from(relPos).every((h) => allH.has(h));
+        } else {
+          const supHits = supporting.filter((h) => allH.has(h)).length;
+          const deathCoreOk = !ev.isDeath || [2, 7, 12, chart.badhakaHouse].some((h) => allH.has(h));
+          hasAllRel = primaries.some((h) => allH.has(h)) && supHits >= 2 && deathCoreOk;
+        }
         const repFail = Boolean(opts.requireAllRelevant) && necessary && !hasAllRel;
 
         const endPureNeg = endNeg.length > 0 && endPos.length === 0;
@@ -109,6 +122,8 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
   const subBranchesSplit = subBranches.length > 1
     && subBranches.some((su) => branches.some((b) => b.suB === su && (b.status === 'DIRECT' || b.status === 'INDIRECT' || b.status === 'OBSTRUCTED')))
     && subBranches.some((su) => branches.filter((b) => b.suB === su).every((b) => b.status === 'DENIED'));
+  const nodeSubSelfPass = subBranchesSplit
+    && branches.some((b) => b.suB === subBranches[0] && (b.status === 'DIRECT' || b.status === 'INDIRECT' || b.status === 'OBSTRUCTED'));
 
   const rank = { DIRECT: 5, INDIRECT: 4, OBSTRUCTED: 3, FAIL: 1, DENIED: 0 };
   const best = [...branches].sort((x, y) => {
@@ -116,7 +131,13 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
     if (rDiff !== 0) return rDiff;
     return (y.comPos.length - y.comNeg.length) - (x.comPos.length - x.comNeg.length);
   })[0];
-  const status = subBranchesSplit ? 'CONTRADICTORY_NODE' : best.status;
+  // v7.9.3 Bug #2 Fix: Honor Node-self precedence on Cusp SSL Sub-Node splits (WEAK_PROMISE) and Dasha consonance resolution
+  let status = best.status;
+  if (subBranchesSplit) {
+    if (opts.isPrimaryCuspSSL && nodeSubSelfPass) status = 'WEAK_PROMISE';
+    else if (opts.resolveSubNodeSplit) status = best.status;
+    else status = 'CONTRADICTORY_NODE';
+  }
 
   const notes = [];
   if (subBranchesSplit) notes.push(`Node Commitment Split: Sub Lord ${a.effectiveSub} branches diverge (${best.status} vs DENIED)`);
@@ -130,7 +151,7 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
   return {
     identity: idp,
     status,
-    pass: status === 'DIRECT' || status === 'INDIRECT' || status === 'OBSTRUCTED',
+    pass: status === 'DIRECT' || status === 'INDIRECT' || status === 'OBSTRUCTED' || status === 'WEAK_PROMISE',
     denied: status === 'DENIED',
     essential: best.essential,
     adverseEndOnly: best.adverseEndOnly,
@@ -159,6 +180,7 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
   const anyDirect = profiles.some((p) => p.status === 'DIRECT');
   const anyIndirect = profiles.some((p) => p.status === 'INDIRECT');
   const anyObstructed = profiles.some((p) => p.status === 'OBSTRUCTED');
+  const anyWeak = profiles.some((p) => p.status === 'WEAK_PROMISE');
   const anyContra = profiles.some((p) => p.status === 'CONTRADICTORY_NODE')
     || (profiles.length > 1 && profiles.some((p) => p.pass) && profiles.some((p) => p.denied));
   const allPass = profiles.every((p) => p.pass);
@@ -168,14 +190,19 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
   const isNodeCuspSSL = Boolean(opts.isPrimaryCuspSSL) && (planet === 'Ra' || planet === 'Ke') && profiles.length > 1;
   const nodeSelfPassWithRepConflict = isNodeCuspSSL && profiles[0]?.pass && profiles.slice(1).some((p) => p.denied);
 
+  // v7.9.3 Bug #1 Fix: Markesh Node passes when all 3 pass OR none are denied while Node-self + >=1 rep pass (fixes Senna Ra-Ra-Sa & Bath Younger Ra-Ve-Ve!)
+  const markeshNodeOk = allPass
+    || (profiles.length > 1 && !profiles.some((p) => p.denied) && profiles[0]?.pass && profiles.slice(1).some((p) => p.pass));
+
   let status = 'FAIL';
   if (allDenied) status = 'DENIED';
-  else if (opts.markeshAll3) status = allPass ? (anyObstructed ? 'OBSTRUCTED' : 'DIRECT') : 'FAIL';
+  else if (opts.markeshAll3) status = markeshNodeOk ? (anyObstructed ? 'OBSTRUCTED' : 'DIRECT') : 'FAIL';
   else if (nodeSelfPassWithRepConflict) status = 'WEAK_PROMISE';
   else if (anyContra) status = 'CONTRADICTORY_NODE';
   else if (anyDirect) status = 'DIRECT';
   else if (anyIndirect) status = 'INDIRECT';
   else if (anyObstructed) status = 'OBSTRUCTED';
+  else if (anyWeak) status = 'WEAK_PROMISE';
 
   const bestProfile = [...profiles].sort((a, b) => (b.posCount - b.negCount) - (a.posCount - a.negCount))[0];
 
@@ -289,19 +316,21 @@ export function evaluateNatalPromise(chart, kc, ev, opts = {}) {
   const anyBracketedDenied = bracketedEval.some((b) => b.denied);
   const allBracketedPass = bracketedEval.length === 0 || bracketedEval.every((b) => b.pass);
 
+  // v7.9.3 Bug #2 Fix: Check Virtual SSL rescue (priEffectivePass && ascEffectivePass) BEFORE falling back to CONTRADICTORY_NODE
+  // (e.g. Karolbagh H5 SSL Ra split, rescued by Ketu occupying Bhava 5 as Virtual SSL!)
   let overall = 'FAIL';
   if (priEval.denied && ascEval.denied) {
     overall = 'DENIED';
   } else if (priEval.denied && !ascEffectivePass) {
     overall = 'DENIED';
-  } else if (priEval.status === 'CONTRADICTORY_NODE' || ascEval.status === 'CONTRADICTORY_NODE') {
-    overall = 'CONTRADICTORY_NODE';
   } else if ((priEval.denied && ascEffectivePass) || (ascEval.denied && priEffectivePass)) {
     overall = 'OBSTRUCTED';
   } else if (priEffectivePass && ascEffectivePass) {
     if (anyBracketedDenied) overall = 'OBSTRUCTED';
     else if (usedVirtualRescue && !priEval.pass) overall = 'INDIRECT';
     else overall = priEval.status === 'FAIL' ? 'INDIRECT' : priEval.status;
+  } else if (priEval.status === 'CONTRADICTORY_NODE' || ascEval.status === 'CONTRADICTORY_NODE') {
+    overall = 'CONTRADICTORY_NODE';
   } else if (priEffectivePass) {
     overall = 'OBSTRUCTED';
   }

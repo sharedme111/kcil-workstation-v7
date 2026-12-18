@@ -81,3 +81,11 @@ Pure accuracy & rule-compliance hardening release resolving all 14 bugs (5 Criti
 - **BTC-12 & BTC-26 (`cusps.js`, `NatalDomainsTab.jsx`):** Added Nakshatra `pada` (`1–4`), exact `navDeg = (deg * 9) % 360`, and True Navamsa (`Table 18A` & `Table 18B`) columns to both the 12 Placidus Cusps and 9 Planets tables, plus Moon/Asc Nakshatra+Pada display.
 - **BTC-09 / AI-BTC-02 (`ChartsSvg.jsx`, `NatalDomainsTab.jsx`):** Added a shared **`Bhava | Rashi`** toggle supporting both North Indian and South Indian chart SVGs.
 - **BTC-05 (`constants.js`) & Tests (`tests/v792BasicTraditionalAudit.test.js`):** Documented `CLASSICAL_VIOLENT_SIGNS` (`['Ari', 'Sco']`, BTC p. 27) alongside `VIOLENT_SIGNS` (*YTH* p. 395) and added regression tests verifying Table 18A/18B, disc-center sunrise, and Step 7 RP-Dasha Lock.
+
+## v7.9.3 — Spreadsheet Benchmark Timing Fixes (`14/14` Stage 1 & Stage 3 Pass Rate)
+
+Resolves the 3 timing gaps uncovered by auditing the 50-row S.P. Khullar book spreadsheet:
+- **Bug #1 (`promise.js`):** Treated Houses `1` & `8` as dual primary cusps for `ev.isDeath`, adjusted `requireAllRelevant` on `4+` house events (such as 6–7 house death/suicide combinations) to require primary + `≥2` supporting houses (incl. Maraka/Badhaka/`12`), and allowed non-denied `markeshAll3` nodes where Node-self + `≥1` representative pass — raising fatal book-event Stage 3 recall from `0/3` to `3/3` (Senna `Ra-Ra-Sa`, Trivandrum `Me-Ve-Ve`, Bath Younger `Ra-Ve-Ve`).
+- **Bug #2 (`promise.js`, `dasha.js`):** Extended `resolveNodeConsonance()` to planets whose `effectiveSub` is `Ra`/`Ke` (fixing Karolbagh 1st Child `Ju-Ju-Ra`), honored Node-self precedence (`WEAK_PROMISE`) on Cusp SSL Sub-Node splits, and checked Virtual SSL rescue (`priEffectivePass && ascEffectivePass`) before falling back to `CONTRADICTORY_NODE`.
+- **Bug #3 (`dasha.js`):** Set `strictDashaEssential: false` on `MD` & `AD` (allowing `adverseEndOnly` Bhuktis with strong Star/Sub commitment to pass as `OBSTRUCTED`, fixing Jacqueline Kennedy's `1957` 1st Child `Su-Ju-Ra`) while keeping `PD` (Antara) strictly enforced (`strictDashaEssential: true`).
+- **Automated Benchmark Gate (`tests/spreadsheetBenchmark.test.js`):** Encoded all 9 audited S.P. Khullar book charts (`14` real timed events) verifying `14/14` (`100%`) Stage 1 Promise and `14/14` (`100%`) Stage 3 Dasha Window qualification.

@@ -108,13 +108,17 @@ export function enumerateAntaraWindows(birthUtcMs, moonDeg, startDate, endDate, 
   return out;
 }
 
-function resolveNodeConsonance(chart, kc, nodePlanet, ev, opts) {
-  const base = evalPlanetStrict(chart, kc, nodePlanet, ev, opts);
-  if (opts.markeshAll3 || opts.isTripleNodeSelf || base.status !== 'CONTRADICTORY_NODE') return base;
-  const passingProfile = base.profiles.find((pr) => pr.pass);
-  if (!passingProfile) return base;
+// v7.9.3 Bug #2 Fix: Resolve consonance for BOTH direct Ra/Ke lords AND planets whose effectiveSub is Ra/Ke
+function resolveNodeConsonance(chart, kc, planet, ev, opts) {
+  const subResolved = evalPlanetStrict(chart, kc, planet, ev, { ...opts, resolveSubNodeSplit: true });
+  if (subResolved.pass) {
+    return { ...subResolved, consonanceResolved: true };
+  }
+  if (opts.markeshAll3 || opts.isTripleNodeSelf || subResolved.status !== 'CONTRADICTORY_NODE') return subResolved;
+  const passingProfile = subResolved.profiles.find((pr) => pr.pass);
+  if (!passingProfile) return subResolved;
   return {
-    ...base,
+    ...subResolved,
     status: passingProfile.status,
     pass: true,
     denied: false,
@@ -186,21 +190,24 @@ export function evaluateDashaTriplet(chart, kc, md, ad, pd, ev) {
       ? md
       : null;
 
-  const mdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: mdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: true };
-  const adOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true };
+  const hasNodeSub = (p) => isNode(kc.analysis[p]?.effectiveSub);
+  // v7.9.3 Bug #3 Fix: MD & AD allow adverseEndOnly -> OBSTRUCTED (event occurs with hurdles/delays, e.g. Jackie 1957 Child); PD stays strictDashaEssential = true!
+  const mdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: mdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: false };
+  const adOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: false };
   const pdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repADPD, strictDashaEssential: true };
 
   let mE = evalPeriodLordKhullar(chart, kc, md, ev, mdOpts);
   let aE = evalPeriodLordKhullar(chart, kc, ad, ev, adOpts);
   let pE = evalPeriodLordKhullar(chart, kc, pd, ev, pdOpts);
 
-  if (!ev.isDeath && isNode(md) && mE.status === 'CONTRADICTORY_NODE' && aE.pass) {
+  // v7.9.3 Bug #2 Fix: Resolve consonance for both direct Nodes and planets with a Ra/Ke Sub Lord
+  if (!ev.isDeath && (isNode(md) || hasNodeSub(md)) && mE.status === 'CONTRADICTORY_NODE' && (aE.pass || (md === ad && pE.pass))) {
     mE = resolveNodeConsonance(chart, kc, md, ev, mdOpts);
   }
-  if (!ev.isDeath && isNode(ad) && aE.status === 'CONTRADICTORY_NODE' && !mE.denied && pE.pass) {
+  if (!ev.isDeath && (isNode(ad) || hasNodeSub(ad)) && aE.status === 'CONTRADICTORY_NODE' && !mE.denied && pE.pass) {
     aE = resolveNodeConsonance(chart, kc, ad, ev, adOpts);
   }
-  if (!ev.isDeath && isNode(pd) && pE.status === 'CONTRADICTORY_NODE' && aE.pass) {
+  if (!ev.isDeath && (isNode(pd) || hasNodeSub(pd)) && pE.status === 'CONTRADICTORY_NODE' && aE.pass) {
     pE = resolveNodeConsonance(chart, kc, pd, ev, pdOpts);
   }
 
