@@ -8,7 +8,7 @@ import {
 } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { analyzeKhullarChart } from './interlinks.js';
-import { evalPlanetStrict } from './promise.js';
+import { evalPlanetStrict, evaluateNatalPromise } from './promise.js';
 import { computeDashaAt, evaluateDashaTriplet } from './dasha.js';
 import { castProgressedChart } from './progression.js';
 import { evalTransitPlanetL11 } from './transit.js';
@@ -117,15 +117,17 @@ export function evaluateGeneticalConnections(chart, kc, relativeMoonStars = {}) 
 
   const rows = [];
   for (const spec of RELATIVE_CUSP_MAP) {
-    const moonStL = relativeMoonStars[spec.key];
-    if (!moonStL) continue;
+    const rawVal = relativeMoonStars[spec.key];
+    if (!rawVal || (Array.isArray(rawVal) && rawVal.length === 0)) continue;
+    const candidateStars = Array.isArray(rawVal) ? rawVal.filter(Boolean) : [rawVal];
     const cuspSSL = chart.cusps[spec.cusp - 1].ssl;
     const virtualSSLs = kc.getVirtualSSLs ? kc.getVirtualSSLs(spec.cusp) : [];
-    const directMatch = kc.areRelated(cuspSSL, moonStL);
-    const virtualMatch = virtualSSLs.some((vp) => kc.areRelated(vp, moonStL));
+    const directMatch = candidateStars.some((st) => kc.areRelated(cuspSSL, st));
+    const virtualMatch = candidateStars.some((st) => virtualSSLs.some((vp) => kc.areRelated(vp, st)));
     rows.push({
       ...spec,
-      moonStL,
+      moonStL: candidateStars.join('/'),
+      candidateStars,
       cuspSSL,
       virtualSSLs,
       directMatch,
@@ -376,4 +378,289 @@ export function computeTattvaAtBirth(tob = '12:00:00', birth = null) {
     offsetMin: Number(offsetInTattva.toFixed(2)),
     note: 'Exact YTH Ch. 2 p. 22 Tattva & Antara-Tattva (Earth 6m M, Water 12m F, Fire 18m M, Air 24m F, Akash 30m M). Note: Khullar critiques Tattva on p. 31 as approximate only.',
   };
+}
+
+
+// =========================================================================
+// v7.10: Quick Easy-Facts & Sibling BTR (Key to Learn L13 p. 133; YTH Ch. 4-5)
+// Allows zero-date rectification across ±5m / ±15m / ±30m using elder/younger sibling status & gender,
+// simple yes/no natal promises, and family birth dates (auto-computing Moon Star Lords).
+// =========================================================================
+
+export function computeMoonStarFromDob(dob, ayanMode = 'hourly') {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
+  const times = ['00:00:00', '12:00:00', '23:59:00'];
+  const stars = [];
+  let noonNak = '';
+  for (const t of times) {
+    const c = castChart(
+      { dob, tob: t, lat: 28.6139, lon: 77.209, tzName: 'UTC', tzOverride: '0' },
+      { ayanMode, rotateHouse: 1 }
+    );
+    const stl = c.planets.Mo.stl;
+    if (!stars.includes(stl)) stars.push(stl);
+    if (t === '12:00:00') noonNak = c.planets.Mo.nak;
+  }
+  return {
+    dob,
+    primaryStar: stars[Math.min(1, stars.length - 1)] || stars[0],
+    possibleStars: stars,
+    spansTwoStars: stars.length > 1,
+    moonNak: noonNak,
+  };
+}
+
+// Key to Learn L13 p. 133: Odd/Even Sign + 50% SS-Arc Half gender check on any relative cusp (H3 younger sib, H11 elder sib, H5 1st child)
+export function evaluateCuspGenderArc(chart, cuspNum, targetGender) {
+  if (!targetGender || (targetGender !== 'M' && targetGender !== 'F')) return null;
+  const cusp = chart.cusps[cuspNum - 1];
+  const isMale = targetGender === 'M';
+  const maleSign = SIGNS[cusp.signIdx].gender === 'M';
+  const pass = isMale ? (maleSign === (cusp.ssArcPct < 50)) : (maleSign !== (cusp.ssArcPct < 50));
+  return {
+    cusp: cuspNum,
+    targetGender,
+    sign: SIGNS[cusp.signIdx].short,
+    signGender: SIGNS[cusp.signIdx].gender,
+    ssArcPct: cusp.ssArcPct,
+    ssl: cusp.ssl,
+    pass,
+  };
+}
+
+const EASY_FACT_EVENTS = {
+  youngerSibling: { id: 'ef_younger_sib', primary: 3, supporting: [11, 1], negation: [2] },
+  elderSibling: { id: 'ef_elder_sib', primary: 11, supporting: [1, 3], negation: [10] },
+  business: { id: 'ef_business', primary: 7, supporting: [2, 10, 11], negation: [6, 12] },
+  surgery: { id: 'ef_surgery', primary: 8, supporting: [6, 12], negation: [5, 11], inauspicious: true },
+};
+
+const getAppEvent = (id) => APPENDIX_B_EVENTS.find((e) => e.id === id);
+
+export function evaluateEasyFactsOnChart(chart, kc, easyFacts = {}, opts = {}) {
+  const { ayanMode = 'hourly', precomputedRelStars = null } = opts;
+  const checks = [];
+  const PASS_SET = new Set(['DIRECT', 'INDIRECT', 'OBSTRUCTED', 'WEAK_PROMISE']);
+
+  const evalFactPromise = (ev) => {
+    const pr = evaluateNatalPromise(chart, kc, ev);
+    return { overall: pr.overall, pass: PASS_SET.has(pr.overall), denied: pr.overall === 'DENIED' };
+  };
+
+  // 1. Younger Sibling Status (H3: 3 -> 11/1 vs 2)
+  if (easyFacts.youngerStatus === 'has' || easyFacts.youngerStatus === 'none') {
+    const r = evalFactPromise(EASY_FACT_EVENTS.youngerSibling);
+    const pass = easyFacts.youngerStatus === 'has' ? r.pass : !r.pass;
+    checks.push({
+      key: 'youngerStatus',
+      label: easyFacts.youngerStatus === 'has' ? 'Has Younger Sibling (H3)' : 'No Younger Sibling / Youngest (H3)',
+      detail: `H3 SSL ${chart.cusps[2].ssl} → ${r.overall}`,
+      pass,
+      weight: 100,
+    });
+  }
+
+  // 2. Immediate Younger Sibling Gender (H3 SS-Arc Half — Key to Learn L13 p. 133)
+  if (easyFacts.youngerStatus !== 'none' && (easyFacts.youngerGender === 'M' || easyFacts.youngerGender === 'F')) {
+    const g = evaluateCuspGenderArc(chart, 3, easyFacts.youngerGender);
+    checks.push({
+      key: 'youngerGender',
+      label: `Younger Sibling Gender: ${easyFacts.youngerGender === 'M' ? 'Brother (M)' : 'Sister (F)'} (H3 Arc)`,
+      detail: `H3 ${g.sign} (${g.signGender}) • Arc ${g.ssArcPct}%`,
+      pass: g.pass,
+      weight: 110,
+    });
+  }
+
+  // 3. Elder Sibling Status (H11: 11 -> 1/3 vs 10)
+  if (easyFacts.elderStatus === 'has' || easyFacts.elderStatus === 'none') {
+    const r = evalFactPromise(EASY_FACT_EVENTS.elderSibling);
+    const pass = easyFacts.elderStatus === 'has' ? r.pass : !r.pass;
+    checks.push({
+      key: 'elderStatus',
+      label: easyFacts.elderStatus === 'has' ? 'Has Elder Sibling (H11)' : 'No Elder Sibling / Eldest (H11)',
+      detail: `H11 SSL ${chart.cusps[10].ssl} → ${r.overall}`,
+      pass,
+      weight: 100,
+    });
+  }
+
+  // 4. Immediate Elder Sibling Gender (H11 SS-Arc Half)
+  if (easyFacts.elderStatus !== 'none' && (easyFacts.elderGender === 'M' || easyFacts.elderGender === 'F')) {
+    const g = evaluateCuspGenderArc(chart, 11, easyFacts.elderGender);
+    checks.push({
+      key: 'elderGender',
+      label: `Elder Sibling Gender: ${easyFacts.elderGender === 'M' ? 'Brother (M)' : 'Sister (F)'} (H11 Arc)`,
+      detail: `H11 ${g.sign} (${g.signGender}) • Arc ${g.ssArcPct}%`,
+      pass: g.pass,
+      weight: 110,
+    });
+  }
+
+  // 5. Career Type (Service 6&10 vs Business 7&10 vs Non-Working)
+  if (easyFacts.careerType && easyFacts.careerType !== 'any') {
+    const svcEv = getAppEvent('h6_job');
+    const svc = evalFactPromise(svcEv);
+    const biz = evalFactPromise(EASY_FACT_EVENTS.business);
+    let pass = false;
+    let detail = '';
+    if (easyFacts.careerType === 'service') {
+      pass = svc.pass;
+      detail = `H6 Job SSL ${chart.cusps[5].ssl} → ${svc.overall}`;
+    } else if (easyFacts.careerType === 'business') {
+      pass = biz.pass;
+      detail = `H7 Business SSL ${chart.cusps[6].ssl} → ${biz.overall}`;
+    } else if (easyFacts.careerType === 'none') {
+      pass = !svc.pass && !biz.pass;
+      detail = `Job:${svc.overall} / Biz:${biz.overall}`;
+    }
+    checks.push({
+      key: 'careerType',
+      label: `Career: ${easyFacts.careerType === 'service' ? 'Salaried Job (H6/10)' : easyFacts.careerType === 'business' ? 'Independent Business (H7/10)' : 'Non-Working'}`,
+      detail,
+      pass,
+      weight: 90,
+    });
+  }
+
+  // 6. Simple Yes/No Natal Promises
+  const binarySpecs = [
+    ['married', 'h7_marriage', 'Married (H7)', 7],
+    ['divorced', 'h7_divorce', 'Divorced / Separated (H7)', 7],
+    ['hasChild', 'h5_childbirth', 'Has Children (H5)', 5],
+    ['higherEdu', 'h9_higher_edu', 'Higher Education / Degree (H9)', 9],
+    ['foreignTravel', 'h9_foreign_travel', 'Foreign Travel / Abroad (H9/12)', 9],
+    ['ownProperty', 'h4_property', 'Own House / Property (H4)', 4],
+  ];
+  for (const [key, evId, lbl, cuspNum] of binarySpecs) {
+    const val = easyFacts[key];
+    if (val !== 'yes' && val !== 'no') continue;
+    const ev = getAppEvent(evId);
+    if (!ev) continue;
+    const r = evalFactPromise(ev);
+    const pass = val === 'yes' ? r.pass : !r.pass;
+    checks.push({
+      key,
+      label: `${lbl}: ${val === 'yes' ? 'Yes' : 'No'}`,
+      detail: `H${cuspNum} SSL ${chart.cusps[cuspNum - 1].ssl} → ${r.overall}`,
+      pass,
+      weight: 90,
+    });
+  }
+
+  if (easyFacts.surgery === 'yes' || easyFacts.surgery === 'no') {
+    const r = evalFactPromise(EASY_FACT_EVENTS.surgery);
+    checks.push({
+      key: 'surgery',
+      label: `Major Surgery / Hospitalization (H8): ${easyFacts.surgery === 'yes' ? 'Yes' : 'No'}`,
+      detail: `H8 SSL ${chart.cusps[7].ssl} → ${r.overall}`,
+      pass: easyFacts.surgery === 'yes' ? r.pass : !r.pass,
+      weight: 90,
+    });
+  }
+
+  // 7. First Child Gender (H5 SS-Arc Half)
+  if (easyFacts.hasChild !== 'no' && (easyFacts.firstChildGender === 'M' || easyFacts.firstChildGender === 'F')) {
+    const g = evaluateCuspGenderArc(chart, 5, easyFacts.firstChildGender);
+    checks.push({
+      key: 'firstChildGender',
+      label: `1st Child Gender: ${easyFacts.firstChildGender === 'M' ? 'Son (M)' : 'Daughter (F)'} (H5 Arc)`,
+      detail: `H5 ${g.sign} (${g.signGender}) • Arc ${g.ssArcPct}%`,
+      pass: g.pass,
+      weight: 110,
+    });
+  }
+
+  // 8. Family Genetical Connections (from DOBs or direct Moon Stars)
+  let resolvedRelStars = precomputedRelStars;
+  if (!resolvedRelStars) {
+    resolvedRelStars = { ...(easyFacts.relativeStars || {}) };
+    const dobs = easyFacts.relativeDobs || {};
+    for (const [k, dobVal] of Object.entries(dobs)) {
+      if (!resolvedRelStars[k] && dobVal) {
+        const info = computeMoonStarFromDob(dobVal, ayanMode);
+        if (info) resolvedRelStars[k] = info.possibleStars;
+      }
+    }
+  }
+  const genetical = evaluateGeneticalConnections(chart, kc, resolvedRelStars);
+  for (const row of genetical.rows) {
+    checks.push({
+      key: `gen_${row.key}`,
+      label: `Family DOB — ${row.label} (H${row.cusp})`,
+      detail: `Star ${row.moonStL} ↔ SSL ${row.cuspSSL}${row.virtualMatch && !row.directMatch ? ` (Virtual ${row.virtualSSLs.join(',')})` : ''}`,
+      pass: row.pass,
+      weight: 180,
+      isGenetical: true,
+    });
+  }
+
+  const passedCount = checks.filter((c) => c.pass).length;
+  const totalCount = checks.length;
+  const weightedScore = checks.reduce((acc, c) => acc + (c.pass ? c.weight : 0), 0);
+  const maxWeightedScore = checks.reduce((acc, c) => acc + c.weight, 0);
+
+  return {
+    checks,
+    passedCount,
+    totalCount,
+    genPassed: genetical.passedCount,
+    genTotal: genetical.totalCount,
+    weightedScore,
+    maxWeightedScore,
+  };
+}
+
+export function runEasyFactsBtrSweep(birth, easyFacts = {}, opts = {}) {
+  const {
+    ayanMode = 'hourly',
+    dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
+    rangeMin = 15,
+    stepSec = 30,
+  } = opts;
+  const rangeSec = Math.max(60, Math.round(Number(rangeMin) * 60));
+  const step = Math.max(10, Math.round(Number(stepSec)));
+
+  // Precompute family DOB Moon Stars once outside the sweep loop for fast performance!
+  const precomputedRelStars = { ...(easyFacts.relativeStars || {}) };
+  for (const [k, dobVal] of Object.entries(easyFacts.relativeDobs || {})) {
+    if (!precomputedRelStars[k] && dobVal) {
+      const info = computeMoonStarFromDob(dobVal, ayanMode);
+      if (info) precomputedRelStars[k] = info.possibleStars;
+    }
+  }
+
+  const rows = [];
+  for (let delta = -rangeSec; delta <= rangeSec; delta += step) {
+    const { dob: candDob, tob: candTob } = shiftDateTime(birth.dob, birth.tob, delta);
+    const cChart = castChart({ ...birth, dob: candDob, tob: candTob }, { ayanMode, rotateHouse: 1 });
+    const cKc = analyzeKhullarChart(cChart);
+    const asc = cChart.cusps[0];
+    const btr = evaluateBtrGates(cChart, cKc, birth.gender, candTob, dashaYearDays);
+    const easy = evaluateEasyFactsOnChart(cChart, cKc, easyFacts, { ayanMode, precomputedRelStars });
+
+    // Prioritize: Family Genetical Matches + Easy Facts Passed + Mandatory 5 BTR Gates (closest to noted time breaks ties)
+    const composite = easy.weightedScore + btr.score * 45;
+    rows.push({
+      delta,
+      dob: candDob,
+      tob: candTob,
+      ascSSL: asc.ssl,
+      c3SSL: cChart.cusps[2].ssl,
+      c11SSL: cChart.cusps[10].ssl,
+      arc: asc.ssArcPct,
+      btrScore: btr.score,
+      easyPassed: easy.passedCount,
+      easyTotal: easy.totalCount,
+      genPassed: easy.genPassed,
+      genTotal: easy.genTotal,
+      composite,
+      checks: easy.checks,
+    });
+  }
+
+  const maxScore = rows.reduce((m, r) => Math.max(m, r.composite), -1);
+  return rows
+    .map((r) => ({ ...r, isBestFit: maxScore > 0 && r.composite === maxScore }))
+    .sort((a, b) => (b.composite - a.composite) || (Math.abs(a.delta) - Math.abs(b.delta)));
 }

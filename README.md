@@ -89,3 +89,12 @@ Resolves the 3 timing gaps uncovered by auditing the 50-row S.P. Khullar book sp
 - **Bug #2 (`promise.js`, `dasha.js`):** Extended `resolveNodeConsonance()` to planets whose `effectiveSub` is `Ra`/`Ke` (fixing Karolbagh 1st Child `Ju-Ju-Ra`), honored Node-self precedence (`WEAK_PROMISE`) on Cusp SSL Sub-Node splits, and checked Virtual SSL rescue (`priEffectivePass && ascEffectivePass`) before falling back to `CONTRADICTORY_NODE`.
 - **Bug #3 (`dasha.js`):** Set `strictDashaEssential: false` on `MD` & `AD` (allowing `adverseEndOnly` Bhuktis with strong Star/Sub commitment to pass as `OBSTRUCTED`, fixing Jacqueline Kennedy's `1957` 1st Child `Su-Ju-Ra`) while keeping `PD` (Antara) strictly enforced (`strictDashaEssential: true`).
 - **Automated Benchmark Gate (`tests/spreadsheetBenchmark.test.js`):** Encoded all 9 audited S.P. Khullar book charts (`14` real timed events) verifying `14/14` (`100%`) Stage 1 Promise and `14/14` (`100%`) Stage 3 Dasha Window qualification.
+
+## v7.10 — Quick Easy-Facts & Sibling BTR (±5m / ±15m / ±30m) + Guidance Refresh
+
+- **Zero-Date Easy-Facts & Sibling BTR (`btr.js`, `BtrTab.jsx`):** Added a dedicated **Quick Easy-Facts & Sibling BTR** sub-tab allowing rectification across `±5m / ±15m / ±30m` without exact event dates using:
+  - **Sibling Order & Gender Arcs (`Cusps 3 & 11`):** Has younger vs. youngest, has elder vs. eldest, and immediate brother/sister 50% SS-Arc gender halves (*Key to Learn* L13 p. 133), plus 1st Child gender (`Cusp 5`).
+  - **Binary Yes/No Natal Promises:** Career type (`Salaried H6/10` vs. `Business H7/10` vs. `Non-Working`), Married, Divorced, Has Children, Higher Degree, Foreign Travel, Major Surgery, and Own House.
+  - **Family Birth Dates (Auto Moon Star):** Enter only birth dates (no birth time needed) for Father, Mother, Younger/Elder Sibling, Spouse, and 1st Child — auto-computing Moon Star Lord(s) including Nakshatra boundary days (`spansTwoStars`) and evaluating Genetical Connections + Virtual SSLs.
+  - **1-Click Fine-Tune Jump:** Apply the top-ranked candidate time and jump directly into `5-Clock Multi-Event Calibration (±2m)` to lock the exact birth second.
+- **Updated Guidance & Learn KCIL Encyclopedia (`guidance.js`):** Added `GUIDE_CARDS['btr:easy']`, documented **Easy-Facts & Sibling BTR (L13)** and **Genetical Connections (Family Moon Stars)**, and synced 4 stale concept descriptions (Matchmaking 5th cusp on both partners, YTH Ch. 2 p. 22 Earth-to-Akash Tattva order, `≤33 / 33–66 / >66` Longevity tiers, and 4-Gate Zero Longevity).

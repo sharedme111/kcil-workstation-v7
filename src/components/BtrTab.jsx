@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Loader2, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowRight, Loader2, MapPin, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { CITY_PRESETS, PLANET_ORDER, toSignDMS } from '../ephemeris/constants.js';
 
 import { explainBtrSummary } from '../data/guidance.js';
-import { computeLiveRulingPlanets, computeTattvaAtBirth, evaluateGeneticalConnections, getMoon24hTransitions } from '../engine/btr.js';
+import {
+  computeLiveRulingPlanets, computeMoonStarFromDob, computeTattvaAtBirth,
+  evaluateEasyFactsOnChart, evaluateGeneticalConnections, getMoon24hTransitions, runEasyFactsBtrSweep,
+} from '../engine/btr.js';
 import { rankCalibrationRows } from '../engine/uxHelpers.js';
 import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function BtrTab({
-  birth, setBirth, chart, kc, ayanMode, btrIntegrity,
+  birth, setBirth, chart, kc, ayanMode, dashaYearDays = 365.2422, btrIntegrity,
   btrSub, setBtrSub,
   judgmentLoc, setJudgmentLoc,
   rpNow, setRpNow,
@@ -18,6 +21,68 @@ export default function BtrTab({
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [sortBestFit, setSortBestFit] = useState(true);
+  // v7.10 Quick Easy-Facts & Sibling BTR state
+  const [easyFacts, setEasyFacts] = useState({
+    youngerStatus: 'any',
+    youngerGender: '',
+    elderStatus: 'any',
+    elderGender: '',
+    careerType: 'any',
+    married: 'any',
+    divorced: 'any',
+    hasChild: 'any',
+    firstChildGender: '',
+    higherEdu: 'any',
+    foreignTravel: 'any',
+    surgery: 'any',
+    ownProperty: 'any',
+    relativeDobs: { father: '', mother: '', youngerSibling: '', elderSibling: '', spouse: '', child1: '' },
+  });
+  const [easyRangeMin, setEasyRangeMin] = useState(15);
+  const [easyStepSec, setEasyStepSec] = useState(30);
+  const [easyRows, setEasyRows] = useState([]);
+  const [isSweepingEasy, setIsSweepingEasy] = useState(false);
+  const [easySortBest, setEasySortBest] = useState(true);
+
+  const easyDobStars = useMemo(() => {
+    const out = {};
+    for (const [k, dobVal] of Object.entries(easyFacts.relativeDobs || {})) {
+      if (dobVal) out[k] = computeMoonStarFromDob(dobVal, ayanMode);
+    }
+    return out;
+  }, [easyFacts.relativeDobs, ayanMode]);
+
+  const currentEasyEval = useMemo(() => {
+    if (!chart || !kc) return { checks: [], passedCount: 0, totalCount: 0, genPassed: 0, genTotal: 0 };
+    const precomputedRelStars = {};
+    for (const [k, info] of Object.entries(easyDobStars)) {
+      if (info) precomputedRelStars[k] = info.possibleStars;
+    }
+    return evaluateEasyFactsOnChart(chart, kc, easyFacts, { ayanMode, precomputedRelStars });
+  }, [chart, kc, easyFacts, ayanMode, easyDobStars]);
+
+  const displayedEasyRows = useMemo(() => {
+    if (easySortBest) return easyRows.slice(0, 24);
+    return [...easyRows].sort((a, b) => a.delta - b.delta);
+  }, [easyRows, easySortBest]);
+
+  const handleRunEasySweep = () => {
+    if (isSweepingEasy) return;
+    setIsSweepingEasy(true);
+    setTimeout(() => {
+      try {
+        const res = runEasyFactsBtrSweep(birth, easyFacts, {
+          ayanMode,
+          dashaYearDays,
+          rangeMin: easyRangeMin,
+          stepSec: easyStepSec,
+        });
+        setEasyRows(res);
+      } finally {
+        setIsSweepingEasy(false);
+      }
+    }, 20);
+  };
   const [relStars, setRelStars] = useState({ father: '', mother: '', youngerSibling: '', elderSibling: '', spouse: '', child1: '', child2: '', child3: '' });
   const geneticalRes = useMemo(
     () => (chart && kc ? evaluateGeneticalConnections(chart, kc, relStars) : { rows: [], passedCount: 0, totalCount: 0, allPass: false }),
@@ -46,7 +111,7 @@ export default function BtrTab({
       {guideMode && <GuideBanner darkMode={darkMode} cardKey={`btr:${btrSub}`} onOpenLearn={onOpenLearn} />}
 
       <div className="flex flex-wrap gap-1.5 font-bold">
-        {[['gates', '5-Gate BTR & Live 6-Level RP'], ['calib', '5-Clock Multi-Event Calibration'], ['tattva', 'Moon 24h & Tattva']].map(([id, lbl]) => (
+        {[['gates', '5-Gate BTR & Live 6-Level RP'], ['easy', 'Quick Easy-Facts & Sibling BTR'], ['calib', '5-Clock Multi-Event Calibration'], ['tattva', 'Moon 24h & Tattva']].map(([id, lbl]) => (
           <button key={id} type="button" onClick={() => setBtrSub(id)} className={`px-3 py-1.5 rounded-xl border ${btrSub === id ? 'bg-indigo-600 text-white border-indigo-600' : btnSoftCls}`}>
             {lbl}
           </button>
@@ -174,6 +239,267 @@ export default function BtrTab({
             )}
           </div>
         )}
+        </div>
+      )}
+
+      {btrSub === 'easy' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Card 1: Siblings & Gender Arcs (Key to Learn L13 p. 133) */}
+            <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+              <div>
+                <h3 className="font-extrabold text-sm flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-indigo-500" /> 1. Siblings &amp; Gender Arcs (Cusps 3, 11 &amp; 5)
+                </h3>
+                <p className={`text-[11px] ${mutedCls}`}>Elder/younger order and brother/sister SS-Arc halves cut ~50–80% of wrong times without any dates (exact total count is intentionally omitted).</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>Younger Sibling (H3)</span>
+                  <select
+                    value={easyFacts.youngerStatus}
+                    onChange={(e) => setEasyFacts((f) => ({ ...f, youngerStatus: e.target.value, youngerGender: e.target.value === 'none' ? '' : f.youngerGender }))}
+                    className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`}
+                  >
+                    <option value="any">— Skip —</option>
+                    <option value="has">Has Younger Sibling</option>
+                    <option value="none">No Younger (Youngest)</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>Immediate Younger Gender</span>
+                  <select
+                    value={easyFacts.youngerGender}
+                    disabled={easyFacts.youngerStatus === 'none'}
+                    onChange={(e) => setEasyFacts((f) => ({ ...f, youngerGender: e.target.value }))}
+                    className={`w-full px-2 py-1.5 rounded-lg border disabled:opacity-40 ${inputCls}`}
+                  >
+                    <option value="">— Any —</option>
+                    <option value="M">Younger Brother (M)</option>
+                    <option value="F">Younger Sister (F)</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>Elder Sibling (H11)</span>
+                  <select
+                    value={easyFacts.elderStatus}
+                    onChange={(e) => setEasyFacts((f) => ({ ...f, elderStatus: e.target.value, elderGender: e.target.value === 'none' ? '' : f.elderGender }))}
+                    className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`}
+                  >
+                    <option value="any">— Skip —</option>
+                    <option value="has">Has Elder Sibling</option>
+                    <option value="none">No Elder (Eldest)</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>Immediate Elder Gender</span>
+                  <select
+                    value={easyFacts.elderGender}
+                    disabled={easyFacts.elderStatus === 'none'}
+                    onChange={(e) => setEasyFacts((f) => ({ ...f, elderGender: e.target.value }))}
+                    className={`w-full px-2 py-1.5 rounded-lg border disabled:opacity-40 ${inputCls}`}
+                  >
+                    <option value="">— Any —</option>
+                    <option value="M">Elder Brother (M)</option>
+                    <option value="F">Elder Sister (F)</option>
+                  </select>
+                </label>
+                <label className="space-y-1 col-span-2 sm:col-span-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>1st Child Gender (H5 Arc)</span>
+                  <select
+                    value={easyFacts.firstChildGender}
+                    disabled={easyFacts.hasChild === 'no'}
+                    onChange={(e) => setEasyFacts((f) => ({ ...f, firstChildGender: e.target.value }))}
+                    className={`w-full px-2 py-1.5 rounded-lg border disabled:opacity-40 ${inputCls}`}
+                  >
+                    <option value="">— Skip —</option>
+                    <option value="M">1st Child Son (M)</option>
+                    <option value="F">1st Child Daughter (F)</option>
+                  </select>
+                </label>
+                <label className="space-y-1 col-span-2 sm:col-span-1">
+                  <span className={`text-[10px] font-bold ${mutedCls}`}>Career Type (H6 vs H7)</span>
+                  <select
+                    value={easyFacts.careerType}
+                    onChange={(e) => setEasyFacts((f) => ({ ...f, careerType: e.target.value }))}
+                    className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`}
+                  >
+                    <option value="any">— Skip —</option>
+                    <option value="service">Salaried Job / Service (H6/10)</option>
+                    <option value="business">Independent Business (H7/10)</option>
+                    <option value="none">Non-Working</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {/* Card 2: Easy Yes/No Life Facts */}
+            <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+              <div>
+                <h3 className="font-extrabold text-sm">2. Simple Yes / No Life Facts (No Dates Needed)</h3>
+                <p className={`text-[11px] ${mutedCls}`}>Tick only clear, certain milestones from the client’s life so candidate cusps must promise them.</p>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {[
+                  ['married', 'Married (H7)'],
+                  ['divorced', 'Divorced (H7)'],
+                  ['hasChild', 'Has Children (H5)'],
+                  ['higherEdu', 'Higher Degree (H9)'],
+                  ['foreignTravel', 'Foreign Travel (H9/12)'],
+                  ['surgery', 'Major Surgery (H8)'],
+                  ['ownProperty', 'Own House (H4)'],
+                ].map(([key, lbl]) => (
+                  <label key={key} className="space-y-1">
+                    <span className={`text-[10px] font-bold ${mutedCls}`}>{lbl}</span>
+                    <select
+                      value={easyFacts[key]}
+                      onChange={(e) => setEasyFacts((f) => ({ ...f, [key]: e.target.value }))}
+                      className={`w-full px-2 py-1.5 rounded-lg border ${inputCls}`}
+                    >
+                      <option value="any">— Skip —</option>
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Family Birth Dates (Auto Moon Star — Highest BTR Power!) */}
+          <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+            <div>
+              <h3 className="font-extrabold text-sm">3. Family Birth Dates — Auto Moon Star (Highest BTR Power, No Birth Time Needed!)</h3>
+              <p className={`text-[11px] ${mutedCls}`}>Enter any 2–3 family members’ birth dates. The app auto-calculates their Moon Star Lord (handling Nakshatra boundary days) and matches Cusps 3, 4, 5, 7, 9, 11 + Virtual SSLs.</p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {[
+                ['father', 'Father DOB (H9)'],
+                ['mother', 'Mother DOB (H4)'],
+                ['youngerSibling', 'Younger Sib (H3)'],
+                ['elderSibling', 'Elder Sib (H11)'],
+                ['spouse', 'Spouse DOB (H7)'],
+                ['child1', '1st Child (H5)'],
+              ].map(([key, lbl]) => {
+                const info = easyDobStars[key];
+                return (
+                  <label key={key} className="space-y-1">
+                    <span className={`text-[10px] font-bold ${mutedCls}`}>{lbl}</span>
+                    <input
+                      type="date"
+                      value={easyFacts.relativeDobs[key] || ''}
+                      onChange={(e) => setEasyFacts((f) => ({ ...f, relativeDobs: { ...f.relativeDobs, [key]: e.target.value } }))}
+                      className={`w-full px-2 py-1 rounded-lg border text-[11px] ${inputCls}`}
+                    />
+                    {info && (
+                      <div className="text-[10px] font-mono text-indigo-500 font-bold">
+                        Star: {info.possibleStars.join('/')} {info.spansTwoStars ? '(2-star day)' : `(${info.moonNak})`}
+                      </div>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Card 4: Live Current-Chart Score + Wide Sweep Runner */}
+          <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-extrabold text-sm">
+                  Current Chart Fit ({birth.dob} {birth.tob}): {btrIntegrity.score}/5 BTR Gates • {currentEasyEval.passedCount}/{currentEasyEval.totalCount} Easy Facts
+                </h3>
+                <p className={`text-[11px] ${mutedCls}`}>Sweep a wider window (±5m / ±15m / ±30m) to lock the right cusp SSLs, apply the winner, then refine the exact second in 5-Clock Calibration.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={easyRangeMin}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setEasyRangeMin(m);
+                    setEasyStepSec(m <= 5 ? 15 : m <= 15 ? 30 : 45);
+                  }}
+                  className={`px-2 py-1.5 rounded-xl border font-bold ${inputCls}`}
+                >
+                  <option value={5}>Range: ±5 min (15s step)</option>
+                  <option value={15}>Range: ±15 min (30s step)</option>
+                  <option value={30}>Range: ±30 min (45s step)</option>
+                </select>
+                {easyRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEasySortBest((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-xl border font-bold ${btnSoftCls}`}
+                  >
+                    Sort: {easySortBest ? 'Top 24 Best Fit' : 'Time Order'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isSweepingEasy}
+                  onClick={handleRunEasySweep}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5"
+                >
+                  {isSweepingEasy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isSweepingEasy ? 'Sweeping...' : `Run Easy-Facts Sweep (±${easyRangeMin}m)`}
+                </button>
+              </div>
+            </div>
+
+            {currentEasyEval.checks.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {currentEasyEval.checks.map((ck) => (
+                  <div key={ck.key} className={`p-2 rounded-xl border flex items-center justify-between gap-2 ${subCardCls}`}>
+                    <div>
+                      <div className="font-bold text-[11px]">{ck.label}</div>
+                      <div className={`text-[10px] font-mono ${mutedCls}`}>{ck.detail}</div>
+                    </div>
+                    <StatusBadge status={ck.pass ? 'PASS' : 'FAIL'} dark={darkMode} />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {easyRows.length > 0 && (
+              <div className="overflow-x-auto max-h-80">
+                <table className="w-full text-left font-mono text-[11px] border-collapse">
+                  <thead>
+                    <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
+                      <th className="py-1.5">Candidate Time</th><th>Delta</th><th>Asc SSL (Arc%)</th><th>H3/H11 SSL</th><th>L13 BTR</th><th>Easy Facts</th><th>Family DOBs</th><th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {displayedEasyRows.map((r) => (
+                      <tr key={`${r.dob}-${r.tob}`} className={`border-b ${r.isBestFit ? 'bg-emerald-500/10' : ''} ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                        <td className="py-1 font-bold">
+                          {r.dob !== birth.dob && <span className="mr-1 text-[10px] text-amber-500">{r.dob}</span>}
+                          {r.tob}
+                          {r.isBestFit && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-sans">BEST</span>}
+                        </td>
+                        <td>{r.delta > 0 ? `+${Math.round(r.delta / 60 * 10) / 10}m` : `${Math.round(r.delta / 60 * 10) / 10}m`}</td>
+                        <td className="text-indigo-500 font-bold">{r.ascSSL} ({r.arc}%)</td>
+                        <td>{r.c3SSL} / {r.c11SSL}</td>
+                        <td>{r.btrScore}/5</td>
+                        <td><b>{r.easyPassed}/{r.easyTotal}</b></td>
+                        <td>{r.genTotal > 0 ? `${r.genPassed}/${r.genTotal}` : '—'}</td>
+                        <td className="space-x-2">
+                          <button type="button" onClick={() => onApplyTime(r.tob, r.dob)} className="text-indigo-500 font-bold hover:underline">Apply</button>
+                          <button
+                            type="button"
+                            onClick={() => { onApplyTime(r.tob, r.dob); setBtrSub('calib'); }}
+                            title="Apply this time and jump to 5-Clock ±2m Calibration to lock the exact second"
+                            className="text-emerald-600 font-bold hover:underline inline-flex items-center gap-0.5"
+                          >
+                            Fine-Tune <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

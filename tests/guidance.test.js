@@ -21,7 +21,7 @@ describe('Plain-English Guidance & Learn KCIL Encyclopedia Integrity', () => {
       'overview', 'timing:finder', 'timing:dasha', 'timing:blind',
       'natal:chart', 'natal:rule6', 'natal:matrix', 'natal:domains',
       'progressed:progressed', 'progressed:transit',
-      'btr:gates', 'btr:calib', 'btr:tattva',
+      'btr:gates', 'btr:easy', 'btr:calib', 'btr:tattva',
       'mth:match', 'mth:twins', 'mth:horary',
     ];
     const conceptTerms = new Set(KCIL_CONCEPTS.map((c) => c.term));
