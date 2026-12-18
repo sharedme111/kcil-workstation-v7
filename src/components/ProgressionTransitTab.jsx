@@ -20,7 +20,8 @@ export default function ProgressionTransitTab({
   const safeTime = timeValid ? targetTime : normalizeTimeInput(targetTime, '12:00:00');
 
   // v7.7 Stage 2: Dedicated Progression Year Length toggle (365.25 matches YTH Ch. 5-6 True Astrology v4.3 to <1"!)
-  const [progYearDays, setProgYearDays] = useState(dashaYearDays || DEFAULT_DASHA_YEAR_DAYS);
+  // v7.9 BUG-09 Fix: Default Progression Year to 365.25d (True Astrology v4.3 parity: <1" error on YTH Ch. 5-6 charts!)
+  const [progYearDays, setProgYearDays] = useState(KTAS_DASHA_YEAR_DAYS);
   const progData = useMemo(
     () => castProgressedChart(chart, birth, targetDate, safeTime, selectedEvent.primary, progYearDays),
     [chart, birth, targetDate, safeTime, selectedEvent.primary, progYearDays]
@@ -97,6 +98,11 @@ export default function ProgressionTransitTab({
 
       {progSub === 'progressed' ? (
         <div className="space-y-4">
+          {progData.invalidPreBirth && (
+            <div className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200">
+              <b>Pre-Birth Target Date Warning:</b> Selected date ({targetDate}) is earlier than birth ({birth.dob}); progression is clamped at Age 0.00 yrs (natal chart).
+            </div>
+          )}
           <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-extrabold text-sm">Full Recast Progressed Chart (Age {progData.ageYears.toFixed(2)} yrs)</h3>

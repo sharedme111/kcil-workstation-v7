@@ -114,13 +114,13 @@ export default function TimingTab({
                 <h3 className="font-extrabold text-sm">Stage 1 — Natal Promise &amp; Strength Assessment</h3>
                 <div className="flex items-center gap-1.5">
                   {natalPromise.strength && (
-                    <span className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${
+                    <span title="Interpretive Summary Overlay (positive vs. adverse house-count summary on top of S.P. Khullar's strict linkage verdict)" className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] cursor-help ${
                       natalPromise.strength.score >= 75 ? 'bg-emerald-500/15 text-emerald-600' :
                       natalPromise.strength.score >= 55 ? 'bg-indigo-500/15 text-indigo-600' :
                       natalPromise.strength.score >= 35 ? 'bg-amber-500/15 text-amber-600' :
                       'bg-rose-500/15 text-rose-600'
                     }`}>
-                      {natalPromise.strength.score}% • {natalPromise.strength.label}
+                      Summary: {natalPromise.strength.score}% • {natalPromise.strength.label}
                     </span>
                   )}
                   <StatusBadge status={natalPromise.overall} dark={darkMode} />

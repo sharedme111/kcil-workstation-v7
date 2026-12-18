@@ -47,7 +47,9 @@ export function buildHorary2193Table() {
 
 export const HORARY_2193 = buildHorary2193Table();
 
-export function evaluateHoraryChildGender(hChart, querentGender = 'M') {
+// v7.9 BUG-10 Fix: Expand Ra/Ke on ssl2 via analyzeKhullarChart().expandNode() so Node SSL² evaluates represented planets
+export function evaluateHoraryChildGender(hChart, querentGender = 'M', hKc = null) {
+  const kc = hKc || analyzeKhullarChart(hChart);
   const c5 = hChart.cusps[4];
   const c11 = hChart.cusps[10];
   const isMaleArc = (cusp) => {
@@ -56,7 +58,7 @@ export function evaluateHoraryChildGender(hChart, querentGender = 'M') {
   };
   const isSsl2Male = (cusp) => {
     const ssl2 = hChart.planets[cusp.ssl].ssl;
-    return SIGNS[hChart.planets[ssl2].signIdx].gender === 'M';
+    return kc.expandNode(ssl2).some((p) => SIGNS[hChart.planets[p].signIdx].gender === 'M');
   };
 
   const c5ArcMale = isMaleArc(c5);
@@ -115,7 +117,8 @@ export function evaluateHoraryChildGender(hChart, querentGender = 'M') {
 export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, selectedEvent, ayanMode = 'hourly', querentGender = 'M') {
   const tzName = locationCtx.tzName || 'Asia/Kolkata';
   const tzOverride = locationCtx.tzOverride ?? '';
-  const { dob: dStr, tob: tStr, offsetHours } = formatDateInTimezone(nowDate, tzName, tzOverride);
+  // v7.9 BUG-06 Fix: Pass lon so LMT works cleanly in Horary
+  const { dob: dStr, tob: tStr, offsetHours } = formatDateInTimezone(nowDate, tzName, tzOverride, Number(locationCtx.lon));
   const slot = HORARY_2193[Math.max(0, Math.min(HORARY_2193.length - 1, (Number(horaryNum) || 1) - 1))];
   const base = castChart(
     {
@@ -159,7 +162,7 @@ export function castHoraryChart(locationCtx, nowDate, horaryMode, horaryNum, sel
   const c11Eval = evalPlanetStrict(hChart, hKc, c11SSL, selectedEvent, { isPrimaryCuspSSL: true });
   const priEval = evalPlanetStrict(hChart, hKc, priSSL, selectedEvent, { isPrimaryCuspSSL: true });
   const c11LinkedToPri = hKc.areRelated(c11SSL, priSSL);
-  const childGenderDetails = evaluateHoraryChildGender(hChart, querentGender);
+  const childGenderDetails = evaluateHoraryChildGender(hChart, querentGender, hKc);
 
   return {
     slot,

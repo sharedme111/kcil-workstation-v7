@@ -161,91 +161,111 @@ export function evalPeriodLordKhullar(chart, kc, planet, ev, opts = {}) {
  * S.P. Khullar Joint-Period Dasha Screening (Kalamsa Ch. 14 + YTH Ch. 5 p. 255 + Key to Learn L12 Cases 1-4):
  * Evaluates sequential MD -> AD -> PD permission, Co-Ruler qualification, and joint house coverage!
  */
-export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 40) {
-  const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
+// v7.9 BUG-08 Fix: Single shared MD-AD-PD evaluator (Co-Ruler + L12 Node Cases 1-4 + Repetition + Markesh + Joint Support)
+// Used identically across Stage 3 Dasha Screening, Stage 4 Progressed Lock, and BTR Multi-Event Calibration!
+export function evaluateDashaTriplet(chart, kc, md, ad, pd, ev) {
   const isNode = (p) => p === 'Ra' || p === 'Ke';
   const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, chart.badhakaHouse])) : ev.supporting;
   const relPos = Array.from(new Set([ev.primary, ...supporting]));
+
+  const tripleSelf = md === ad && ad === pd && isNode(md);
+  const case1NodeNodeRep = md === ad && isNode(md) && !tripleSelf && kc.nodeReps(md).includes(pd);
+
+  const repMDAD = md === ad && !case1NodeNodeRep;
+  const repADPD = ad === pd;
+
+  const mdAlignRep = case1NodeNodeRep ? pd : null;
+  const adAlignRep = case1NodeNodeRep
+    ? pd
+    : (!tripleSelf && isNode(ad) && kc.nodeReps(ad).includes(md))
+      ? md
+      : null;
+  const pdAlignRep = (!tripleSelf && isNode(pd) && kc.nodeReps(pd).includes(ad))
+    ? ad
+    : (!tripleSelf && isNode(pd) && kc.nodeReps(pd).includes(md))
+      ? md
+      : null;
+
+  const mdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: mdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: true };
+  const adOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true };
+  const pdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repADPD, strictDashaEssential: true };
+
+  let mE = evalPeriodLordKhullar(chart, kc, md, ev, mdOpts);
+  let aE = evalPeriodLordKhullar(chart, kc, ad, ev, adOpts);
+  let pE = evalPeriodLordKhullar(chart, kc, pd, ev, pdOpts);
+
+  if (!ev.isDeath && isNode(md) && mE.status === 'CONTRADICTORY_NODE' && aE.pass) {
+    mE = resolveNodeConsonance(chart, kc, md, ev, mdOpts);
+  }
+  if (!ev.isDeath && isNode(ad) && aE.status === 'CONTRADICTORY_NODE' && !mE.denied && pE.pass) {
+    aE = resolveNodeConsonance(chart, kc, ad, ev, adOpts);
+  }
+  if (!ev.isDeath && isNode(pd) && pE.status === 'CONTRADICTORY_NODE' && aE.pass) {
+    pE = resolveNodeConsonance(chart, kc, pd, ev, pdOpts);
+  }
+
+  const pdA = kc.analysis[pd];
+  const pdContributesSupport = !pE.denied && !repADPD
+    && supporting.some((h) => pdA.inv.includes(h) || pdA.com.includes(h))
+    && relPos.some((h) => pdA.end.includes(h));
+
+  const pdEffectivePass = pE.pass || (aE.pass && !ev.isDeath && pdContributesSupport);
+
+  const seqPass = ev.freq === 'rare'
+    ? (mE.pass && aE.pass && pdEffectivePass)
+    : ev.freq === 'moderate'
+      ? (!mE.denied && aE.pass && pdEffectivePass)
+      : (!mE.denied && !aE.denied && (pE.pass || (aE.pass && pdContributesSupport)));
+
+  const jointSet = new Set();
+  [md, ad, pd].forEach((lord) => {
+    const la = kc.analysis[lord];
+    [...la.inv, ...la.com].forEach((h) => { if (relPos.includes(h)) jointSet.add(h); });
+  });
+  const jointHouses = Array.from(jointSet).sort((a, b) => a - b);
+  const coveragePct = Math.round((jointHouses.length / Math.max(1, relPos.length)) * 100);
+  const confidence = (mE.pass && aE.pass && pE.pass && coveragePct === 100)
+    ? 'HIGH'
+    : (aE.pass && pE.pass && coveragePct >= 67)
+      ? 'GOOD'
+      : 'MODERATE';
+
+  return {
+    mE,
+    aE,
+    pE,
+    pdEffectivePass,
+    seqPass,
+    mStatus: mE.status,
+    aStatus: aE.status,
+    pStatus: pE.pass ? pE.status : 'SUPPORT',
+    jointHouses,
+    coveragePct,
+    confidence,
+    mdAligned: mE.alignedRep || mdAlignRep,
+    adAligned: aE.alignedRep || adAlignRep,
+    pdAligned: pE.alignedRep || pdAlignRep,
+  };
+}
+
+export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 40) {
+  const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
   const out = [];
 
   for (const w of all) {
-    const tripleSelf = w.md === w.ad && w.ad === w.pd && isNode(w.md);
-    const case1NodeNodeRep = w.md === w.ad && isNode(w.md) && !tripleSelf && kc.nodeReps(w.md).includes(w.pd);
-
-    const repMDAD = w.md === w.ad && !case1NodeNodeRep;
-    const repADPD = w.ad === w.pd;
-
-    const mdAlignRep = case1NodeNodeRep ? w.pd : null;
-    const adAlignRep = case1NodeNodeRep
-      ? w.pd
-      : (!tripleSelf && isNode(w.ad) && kc.nodeReps(w.ad).includes(w.md))
-        ? w.md
-        : null;
-    const pdAlignRep = (!tripleSelf && isNode(w.pd) && kc.nodeReps(w.pd).includes(w.ad))
-      ? w.ad
-      : (!tripleSelf && isNode(w.pd) && kc.nodeReps(w.pd).includes(w.md))
-        ? w.md
-        : null;
-
-    const mdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: mdAlignRep, markeshAll3: ev.isDeath, requireAllRelevant: repMDAD, strictDashaEssential: true };
-    const adOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true };
-    const pdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD, strictDashaEssential: true };
-
-    let mE = evalPeriodLordKhullar(chart, kc, w.md, ev, mdOpts);
-    let aE = evalPeriodLordKhullar(chart, kc, w.ad, ev, adOpts);
-    let pE = evalPeriodLordKhullar(chart, kc, w.pd, ev, pdOpts);
-
-    // Key to Learn Lesson 12 Cases 3 & 4 Consonance
-    if (!ev.isDeath && isNode(w.md) && mE.status === 'CONTRADICTORY_NODE' && aE.pass) {
-      mE = resolveNodeConsonance(chart, kc, w.md, ev, mdOpts);
-    }
-    if (!ev.isDeath && isNode(w.ad) && aE.status === 'CONTRADICTORY_NODE' && !mE.denied && pE.pass) {
-      aE = resolveNodeConsonance(chart, kc, w.ad, ev, adOpts);
-    }
-    if (!ev.isDeath && isNode(w.pd) && pE.status === 'CONTRADICTORY_NODE' && aE.pass) {
-      pE = resolveNodeConsonance(chart, kc, w.pd, ev, pdOpts);
-    }
-
-    // Joint-Period Supporting Contribution (Kalamsa Ch. 14 pp. 305, 310, 326):
-    // When Bhukti already links directly/indirectly to Primary & Antara is not denied and contributes supporting cusps
-    const pdA = kc.analysis[w.pd];
-    const pdContributesSupport = !pE.denied && !repADPD
-      && supporting.some((h) => pdA.inv.includes(h) || pdA.com.includes(h))
-      && relPos.some((h) => pdA.end.includes(h));
-
-    const pdEffectivePass = pE.pass || (aE.pass && !ev.isDeath && pdContributesSupport);
-
-    const seqPass = ev.freq === 'rare'
-      ? (mE.pass && aE.pass && pdEffectivePass)
-      : ev.freq === 'moderate'
-        ? (!mE.denied && aE.pass && pdEffectivePass)
-        : (!mE.denied && !aE.denied && (pE.pass || (aE.pass && pdContributesSupport)));
-
-    if (seqPass) {
-      const jointSet = new Set();
-      [w.md, w.ad, w.pd].forEach((lord) => {
-        const la = kc.analysis[lord];
-        [...la.inv, ...la.com].forEach((h) => { if (relPos.includes(h)) jointSet.add(h); });
-      });
-      const jointHouses = Array.from(jointSet).sort((a, b) => a - b);
-      const coveragePct = Math.round((jointHouses.length / Math.max(1, relPos.length)) * 100);
-      const confidence = (mE.pass && aE.pass && pE.pass && coveragePct === 100)
-        ? 'HIGH'
-        : (aE.pass && pE.pass && coveragePct >= 67)
-          ? 'GOOD'
-          : 'MODERATE';
-
+    const tri = evaluateDashaTriplet(chart, kc, w.md, w.ad, w.pd, ev);
+    if (tri.seqPass) {
       out.push({
         ...w,
-        mStatus: mE.status,
-        aStatus: aE.status,
-        pStatus: pE.pass ? pE.status : 'SUPPORT',
-        jointHouses,
-        coveragePct,
-        confidence,
-        mdAligned: mE.alignedRep || mdAlignRep,
-        adAligned: aE.alignedRep || adAlignRep,
-        pdAligned: pE.alignedRep || pdAlignRep,
+        mStatus: tri.mStatus,
+        aStatus: tri.aStatus,
+        pStatus: tri.pStatus,
+        jointHouses: tri.jointHouses,
+        coveragePct: tri.coveragePct,
+        confidence: tri.confidence,
+        mdAligned: tri.mdAligned,
+        adAligned: tri.adAligned,
+        pdAligned: tri.pdAligned,
       });
     }
     if (out.length >= limit) break;

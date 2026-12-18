@@ -1,8 +1,9 @@
-import { DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getLongevityHouseSets, getMsPerYear, norm360 } from '../ephemeris/constants.js';
+import { DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, KTAS_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS, getLongevityHouseSets, getMsPerYear, norm360 } from '../ephemeris/constants.js';
 import { getBadhakaHouse, getBhavaForDeg, getSubdivisions } from '../ephemeris/cusps.js';
-import { parseDateTimeUTC, recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
+import { buildEventCastBirth, parseDateTimeUTC, recastPlacidusCuspsFromAsc } from '../ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
+import { evaluateDashaTriplet } from './dasha.js';
 
 export function progressLongitude(deg, ageYears) {
   let d = norm360(deg);
@@ -26,8 +27,11 @@ export function progressLongitude(deg, ageYears) {
   return d;
 }
 
-export function castProgressedChart(natalChart, birth, targetDate, targetTime = '12:00:00', primaryHouse = 7, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
-  const { utcMs } = parseDateTimeUTC(targetDate, targetTime, birth.tzName, birth.tzOverride, Number(birth.lon));
+// v7.9 BUG-04, BUG-09 & AI-04 Fix: DST-safe event timestamp, True Astrology v4.3 365.25d progression default, & pre-birth guard
+export function castProgressedChart(natalChart, birth, targetDate, targetTime = '12:00:00', primaryHouse = 7, yearDays = KTAS_DASHA_YEAR_DAYS, eventLoc = null) {
+  const evBirth = buildEventCastBirth(birth, targetDate, targetTime, eventLoc);
+  const { utcMs } = parseDateTimeUTC(evBirth.dob, evBirth.tob, evBirth.tzName, evBirth.tzOverride, Number(evBirth.lon));
+  const invalidPreBirth = utcMs < natalChart.utcMs;
   const ageYears = Math.max(0, (utcMs - natalChart.utcMs) / getMsPerYear(yearDays));
   const progAscDeg = progressLongitude(natalChart.cusps[0].deg, ageYears);
   const indepPrimaryDeg = progressLongitude(natalChart.cusps[primaryHouse - 1].deg, ageYears);
@@ -59,6 +63,8 @@ export function castProgressedChart(natalChart, birth, targetDate, targetTime = 
 
   return {
     ageYears,
+    invalidPreBirth,
+    yearDays,
     progAsc: cusps[0],
     indepPrimary: getSubdivisions(indepPrimaryDeg),
     chart: progChart,
@@ -66,19 +72,21 @@ export function castProgressedChart(natalChart, birth, targetDate, targetTime = 
   };
 }
 
-export function evaluateProgressedLock(natalChart, natalKc, birth, win, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
+// v7.9 BUG-08 Fix: Uses shared evaluateDashaTriplet so Stage 4 Progressed Lock matches Stage 3 Co-Ruler & L12 Node rules!
+export function evaluateProgressedLock(natalChart, natalKc, birth, win, ev, yearDays = KTAS_DASHA_YEAR_DAYS, eventLoc = null) {
   if (!win) return null;
   const midDate = new Date((win.startMs + win.endMs) / 2).toISOString().slice(0, 10);
-  const pr = castProgressedChart(natalChart, birth, midDate, '12:00:00', ev.primary, yearDays);
+  const pr = castProgressedChart(natalChart, birth, midDate, '12:00:00', ev.primary, yearDays, eventLoc);
   const ascCoRulerPassCount = [pr.progAsc.rl, pr.progAsc.stl, pr.progAsc.sl, pr.progAsc.ssl]
     .filter((p) => evalPlanetStrict(natalChart, natalKc, p, ev).pass).length;
   const ascStrictPass = evalPlanetStrict(natalChart, natalKc, pr.progAsc.rl, ev).pass
     || evalPlanetStrict(natalChart, natalKc, pr.progAsc.ssl, ev).pass;
   const ascNatalPass = ascStrictPass || ascCoRulerPassCount >= 2;
 
-  const mdProg = evalPlanetStrict(pr.chart, pr.kc, win.md, ev);
-  const adProg = evalPlanetStrict(pr.chart, pr.kc, win.ad, ev);
-  const pdProg = evalPlanetStrict(pr.chart, pr.kc, win.pd, ev);
+  const progTri = evaluateDashaTriplet(pr.chart, pr.kc, win.md, win.ad, win.pd, ev);
+  const mdProg = progTri.mE;
+  const adProg = progTri.aE;
+  const pdProg = progTri.pE;
   const indepPriPass = [pr.indepPrimary.rl, pr.indepPrimary.stl, pr.indepPrimary.sl, pr.indepPrimary.ssl]
     .some((p) => evalPlanetStrict(natalChart, natalKc, p, ev).pass);
 
@@ -95,7 +103,7 @@ export function evaluateProgressedLock(natalChart, natalKc, birth, win, ev, year
     pdProg,
     mdProgOk,
     indepPriPass,
-    locked: ascNatalPass && mdProgOk && adProg.pass && pdProg.pass && indepPriPass,
+    locked: ascNatalPass && mdProgOk && adProg.pass && progTri.pdEffectivePass && indepPriPass,
   };
 }
 

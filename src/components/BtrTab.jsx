@@ -112,7 +112,6 @@ export default function BtrTab({
               <div><b>RP Asc:</b> {liveRP.asc.rl} – {liveRP.asc.stl} – {liveRP.asc.sl} – <b>{liveRP.asc.ssl}</b> – {liveRP.asc.sukl} – {liveRP.asc.pral}</div>
               <div><b>RP Moon:</b> {liveRP.moon.rl} – {liveRP.moon.stl} – {liveRP.moon.sl} – <b>{liveRP.moon.ssl}</b> – {liveRP.moon.sukl} – {liveRP.moon.pral}</div>
               <div><b>RP Sun:</b> {liveRP.sun.rl} – {liveRP.sun.stl} – {liveRP.sun.sl} – <b>{liveRP.sun.ssl}</b> – {liveRP.sun.sukl} – {liveRP.sun.pral}</div>
-              <div><b>AM/PM Band (YTH Ch.3):</b> {liveRP.ampmBand}</div>
               <div><b>RP(Asc) Ranked SSSS→RL (Planets/Dasha):</b> {(liveRP.rpAscRanked || []).join(', ')}</div>
               <div><b>RP(Moon) Ranked SSSS→RL (Asc/Cusps):</b> {(liveRP.rpMoonRanked || []).join(', ')}</div>
               <div className="text-[10px] opacity-75">{liveRP.dayLordNote}</div>
@@ -265,7 +264,7 @@ export default function BtrTab({
                       <td>{r.trainPassed ?? r.evRes.filter(Boolean).length}/{r.trainTotal ?? r.evRes.length}</td>
                       <td>{r.holdoutTotal > 0 ? `${r.holdoutPassed}/${r.holdoutTotal}` : '—'}</td>
                       <td>
-                        <button type="button" onClick={() => onApplyTime(r.tob)} className="text-indigo-500 font-bold hover:underline">Apply</button>
+                        <button type="button" onClick={() => onApplyTime(r.tob, r.dob)} className="text-indigo-500 font-bold hover:underline">Apply</button>
                       </td>
                     </tr>
                   ))}

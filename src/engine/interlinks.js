@@ -19,7 +19,8 @@ export function housesOf(kc, p, level = 'star') {
   return s;
 }
 
-export function analyzeKhullarChart(chart) {
+export function analyzeKhullarChart(chart, opts = {}) {
+  const { psMode = 'strict5' } = opts;
   const { planets, cusps } = chart;
   const starOccupied = {};
   PLANET_ORDER.forEach((p) => { starOccupied[p] = false; });
@@ -62,9 +63,11 @@ export function analyzeKhullarChart(chart) {
     const c2 = stl === p;
     const c3 = planets[stl].stl === p;
     const c4 = (stl === 'Ra' || stl === 'Ke') && nodeReps(stl).includes(p);
+    // v7.9 BUG-07 Fix: Restrict 3-way Node exchange (C5) to non-node planets (matches B2 Fig 5.1 Ra & Fig 5.9 Ke = False!)
+    const isNode = p === 'Ra' || p === 'Ke';
     const stl2 = planets[stl].stl;
-    const c5Rev = (stl2 === 'Ra' || stl2 === 'Ke') && nodeReps(stl2).includes(p);
-    const c5Fwd = (stl === 'Ra' || stl === 'Ke') && nodeReps(stl).some((r) => planets[r].stl === p);
+    const c5Rev = psMode !== 'table4' && !isNode && (stl2 === 'Ra' || stl2 === 'Ke') && nodeReps(stl2).includes(p);
+    const c5Fwd = psMode !== 'table4' && !isNode && (stl === 'Ra' || stl === 'Ke') && nodeReps(stl).some((r) => planets[r].stl === p);
     const hasPS = c1 || c2 || c3 || c4 || c5Rev || c5Fwd;
 
     const reasons = [];

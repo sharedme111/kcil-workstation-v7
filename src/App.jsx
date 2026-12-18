@@ -9,7 +9,7 @@ import {
   STORAGE_KEY_CHARTS, STORAGE_KEY_THEME, TIMEZONE_PRESETS, toSignDMS,
 } from './ephemeris/constants.js';
 import { castChart } from './ephemeris/cusps.js';
-import { formatDateInTimezone, initSwissEph, isSwissEphReady, shiftTimeStr } from './ephemeris/swissWasm.js';
+import { formatDateInTimezone, initSwissEph, isSwissEphReady, shiftDateTime } from './ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from './data/appendixB.js';
 import { analyzeKhullarChart } from './engine/interlinks.js';
 import { evaluateNatalPromise } from './engine/promise.js';
@@ -282,7 +282,7 @@ export default function App() {
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.8 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.9 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
@@ -301,7 +301,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.8
+                S.P. Khullar KCIL Workstation v7.9
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>
@@ -379,7 +379,7 @@ export default function App() {
       <section className="hidden print:block p-6 text-black bg-white space-y-4 text-xs">
         <div className="border-b-2 border-slate-900 pb-2 flex justify-between items-baseline">
           <div>
-            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.8)</h1>
+            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.9)</h1>
             <p className="text-[11px]">Engine: {chart.engine} • Ayanamsa: {chart.ayanDMS} ({ayanMode}) • Dasha Year: {dashaYearDays}d</p>
           </div>
           <div className="text-right font-mono text-[11px]">Generated: {todayStr}</div>
@@ -471,7 +471,7 @@ export default function App() {
                 <button
                   key={sec}
                   type="button"
-                  onClick={() => setBirth((b) => ({ ...b, tob: shiftTimeStr(b.tob, sec) }))}
+                  onClick={() => setBirth((b) => { const sh = shiftDateTime(b.dob, b.tob, sec); return { ...b, dob: sh.dob, tob: sh.tob }; })}
                   className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold ${btnSoftCls}`}
                 >
                   {sec > 0 ? `+${sec === 60 ? '1m' : `${sec}s`}` : `${sec === -60 ? '-1m' : `${sec}s`}`}
@@ -575,10 +575,32 @@ export default function App() {
                 </div>
               </label>
               <label className="space-y-1">
+                <span className={`font-bold ${mutedCls}`}>Book Edition Preset</span>
+                <select
+                  value={ayanMode === 'hourly' && dashaYearDays === 365.25 ? 'yth2' : (ayanMode === 'daily' && dashaYearDays === 365.2422 ? 'classic' : 'custom')}
+                  onChange={(e) => {
+                    if (e.target.value === 'yth2') {
+                      setAyanMode('hourly');
+                      setDashaYearDays(365.25);
+                      notify('Applied YTH 2nd Ed. / True Astrology v4.3 preset (Hourly Ayanamsa + 365.25d).');
+                    } else if (e.target.value === 'classic') {
+                      setAyanMode('daily');
+                      setDashaYearDays(365.2422);
+                      notify('Applied Key to Learn / Kalamsa Classic preset (Daily Ayanamsa + 365.2422d).');
+                    }
+                  }}
+                  className={`w-full px-2.5 py-1.5 rounded-lg border ${inputCls}`}
+                >
+                  <option value="yth2">YTH 2nd Ed. / True Astrology (Hourly + 365.25d)</option>
+                  <option value="classic">Key to Learn / Kalamsa Classic (Daily + 365.2422d)</option>
+                  <option value="custom">Custom (Ayanamsa / Year Below)</option>
+                </select>
+              </label>
+              <label className="space-y-1">
                 <span className={`font-bold ${mutedCls}`}>Khullar Ayanamsa</span>
                 <select value={ayanMode} onChange={(e) => setAyanMode(e.target.value)} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputCls}`}>
-                  <option value="hourly">Khullar Hourly (0.0000″ KTAS)</option>
-                  <option value="daily">Khullar Daily (Book)</option>
+                  <option value="hourly">Khullar Hourly (B2 0″ Parity)</option>
+                  <option value="daily">Khullar Daily (B3 Ch. 3 Formula)</option>
                 </select>
               </label>
               <label className="space-y-1">
@@ -728,7 +750,7 @@ export default function App() {
             setNewEvDate={setNewEvDate}
             newEvId={newEvId}
             setNewEvId={setNewEvId}
-            onApplyTime={(tob) => { setBirth((b) => ({ ...b, tob })); notify(`Applied rectified time ${tob}`); }}
+            onApplyTime={(tob, dob) => { setBirth((b) => ({ ...b, dob: dob || b.dob, tob })); notify(`Applied rectified time ${dob ? `${dob} ` : ''}${tob}`); }}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}

@@ -1,6 +1,6 @@
 import { DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
-import { formatDateInTimezone } from '../ephemeris/swissWasm.js';
+import { addCalendarDays, buildEventCastBirth, formatDateInTimezone } from '../ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
 import { computeDashaAt } from './dasha.js';
@@ -195,8 +195,9 @@ function checkLuminaryLocks(natalChart, natalKc, tr, ev) {
 }
 
 export function evaluateTransitDay(natalChart, natalKc, birth, dateStr, timeStr, ev, opts = {}) {
-  const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS } = opts;
-  const tr = castChart({ ...birth, dob: dateStr, tob: timeStr }, { ayanMode, rotateHouse: 1 });
+  const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, eventLoc = null } = opts;
+  const evBirth = buildEventCastBirth(birth, dateStr, timeStr, eventLoc);
+  const tr = castChart(evBirth, { ayanMode, rotateHouse: 1 });
   const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, tr.utcMs, dashaYearDays);
   const excP = ev.inauspicious ? 'Sa' : 'Ju';
   const trRows = Array.from(new Set([da.MD, da.AD, da.PD, da.SD, da.PrD, 'Ju', 'Sa', 'Su', 'Mo']))
@@ -227,25 +228,29 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
   const {
     ayanMode = 'hourly',
     dashaYearDays = DEFAULT_DASHA_YEAR_DAYS,
+    eventLoc = null,
     maxDays = 365,
     checkpoints = ['00:00:00', '06:00:00', '12:00:00', '18:00:00'],
   } = opts;
+  const loc = eventLoc || birth;
   const excP = ev.inauspicious ? 'Sa' : 'Ju';
   const totalWindowDays = Math.max(1, Math.ceil((win.endMs - win.startMs) / 86400000));
   const span = Math.min(maxDays, totalWindowDays);
+  const startDateLocal = formatDateInTimezone(new Date(win.startMs), loc.tzName || 'Asia/Kolkata', eventLoc?.tzOverride ?? '', Number(loc.lon)).dob;
   const strictHits = [];
   const cascadeHits = [];
   const luminaryHits = [];
 
   for (let d = 0; d <= span; d++) {
-    const dayBaseMs = win.startMs + d * 86400000;
-    const { dob: dateStr } = formatDateInTimezone(new Date(dayBaseMs), birth.tzName || 'Asia/Kolkata', birth.tzOverride, Number(birth.lon));
+    // v7.9 AI-02 Fix: Calendar-date stepping never skips/duplicates DST 23h/25h days!
+    const dateStr = addCalendarDays(startDateLocal, d);
     let bestStrict = null;
     let bestCascade = null;
     let bestLuminary = null;
 
     for (const cpTime of checkpoints) {
-      const tr = castChart({ ...birth, dob: dateStr, tob: cpTime }, { ayanMode, rotateHouse: 1 });
+      const evBirth = buildEventCastBirth(birth, dateStr, cpTime, eventLoc);
+      const tr = castChart(evBirth, { ayanMode, rotateHouse: 1 });
       const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, tr.utcMs, dashaYearDays);
       const { moLock, suLock } = checkLuminaryLocks(natalChart, natalKc, tr, ev);
       if (!moLock || !suLock) continue;
@@ -298,13 +303,14 @@ export function sweepStage5And6(natalChart, natalKc, birth, win, ev, opts = {}) 
 }
 
 export function sweepDailyLagna(natalChart, natalKc, birth, sweepDate, ev, opts = {}) {
-  const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS } = opts;
+  const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, eventLoc = null } = opts;
   const lagnaHits = [];
   for (let mins = 0; mins < 1440; mins += 15) {
     const hh = String(Math.floor(mins / 60)).padStart(2, '0');
     const mm = String(mins % 60).padStart(2, '0');
     const tStr = `${hh}:${mm}:00`;
-    const tr = castChart({ ...birth, dob: sweepDate, tob: tStr }, { ayanMode, rotateHouse: 1 });
+    const evBirth = buildEventCastBirth(birth, sweepDate, tStr, eventLoc);
+    const tr = castChart(evBirth, { ayanMode, rotateHouse: 1 });
     const trKc = analyzeKhullarChart(tr);
     const asc = tr.cusps[0];
     const da = computeDashaAt(natalChart.utcMs, natalChart.planets.Mo.deg, tr.utcMs, dashaYearDays);

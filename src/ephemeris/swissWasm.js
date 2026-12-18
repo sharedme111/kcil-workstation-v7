@@ -96,18 +96,25 @@ export function resolveTzOffsetHours(dob, tob, tzName, tzOverride, lon = null) {
   try {
     const [y, m, d] = dob.split('-').map(Number);
     const [hh, mm, ss] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
-    const utcGuess = new Date(Date.UTC(y, m - 1, d, hh, mm, ss));
     const fmt = new Intl.DateTimeFormat('en-US', {
       timeZone: tzName || 'Asia/Kolkata',
       year: 'numeric', month: '2-digit', day: '2-digit',
       hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
     });
-    const parts = Object.fromEntries(fmt.formatToParts(utcGuess).map((p) => [p.type, p.value]));
-    const asLocalUtc = Date.UTC(
-      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
-      Number(parts.hour) === 24 ? 0 : Number(parts.hour), Number(parts.minute), Number(parts.second)
-    );
-    return (asLocalUtc - utcGuess.getTime()) / 3600000;
+    const probeOffset = (ms) => {
+      const dt = new Date(ms);
+      const parts = Object.fromEntries(fmt.formatToParts(dt).map((p) => [p.type, p.value]));
+      const asLocalUtc = Date.UTC(
+        Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+        Number(parts.hour) === 24 ? 0 : Number(parts.hour), Number(parts.minute), Number(parts.second)
+      );
+      return (asLocalUtc - ms) / 3600000;
+    };
+    // v7.9 BUG-14 Fix: 2-pass fixed-point probe eliminates ±1h errors near spring/autumn DST switchovers
+    const localAsUtc = Date.UTC(y, m - 1, d, hh, mm, ss);
+    const off1 = probeOffset(localAsUtc);
+    const off2 = probeOffset(localAsUtc - off1 * 3600000);
+    return off2;
   } catch {
     return 5.5;
   }
@@ -180,6 +187,46 @@ export function shiftTimeStr(tob, deltaSec) {
   return `${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}:${String(ns).padStart(2, '0')}`;
 }
 
+// v7.9 BUG-03 Fix: Calendar-aware date+time shifter so crossing 00:00:00 carries ±1 day cleanly
+export function shiftDateTime(dob, tob, deltaSec) {
+  const [y, m, d] = (dob || '2000-01-01').split('-').map(Number);
+  const [h, min, s] = (tob || '12:00:00').split(':').map((v) => parseInt(v, 10) || 0);
+  const shifted = new Date(Date.UTC(y, m - 1, d, h, min, s) + deltaSec * 1000);
+  return {
+    dob: shifted.toISOString().slice(0, 10),
+    tob: shifted.toISOString().slice(11, 19),
+  };
+}
+
+// v7.9 AI-02 Fix: Calendar-date stepper immune to 23h/25h DST day-length shifts
+export function addCalendarDays(dateStr, deltaDays) {
+  const [y, m, d] = (dateStr || '2000-01-01').split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+// v7.9 BUG-04 Fix: Build event/transit cast profile honoring eventLoc and clearing stale seasonal birth.tzOverride
+export function buildEventCastBirth(birth, dateStr, timeStr = '12:00:00', eventLoc = null) {
+  const loc = eventLoc || birth;
+  const tzName = loc.tzName || birth.tzName || 'Asia/Kolkata';
+  let tzOverride = '';
+  if (eventLoc && eventLoc.tzOverride !== undefined && eventLoc.tzOverride !== '') {
+    tzOverride = eventLoc.tzOverride;
+  } else if (!eventLoc && (tzName === 'UTC' || tzName === 'LMT' || !tzName || dateStr === birth.dob)) {
+    tzOverride = birth.tzOverride ?? '';
+  }
+  return {
+    ...birth,
+    place: loc.place || loc.name || birth.place,
+    lat: loc.lat !== undefined ? loc.lat : birth.lat,
+    lon: loc.lon !== undefined ? loc.lon : birth.lon,
+    tzName,
+    tzOverride,
+    dob: dateStr,
+    tob: timeStr,
+  };
+}
+
 // v7.7 BUG-07 Fix: In 'daily' mode, honor optional localDob (YYYY-MM-DD) so night births don't shift ±1 day across UTC midnight
 export function computeKhullarAyanamsa(utcDate, mode = 'hourly', localDob = null) {
   if (mode === 'daily' && typeof localDob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(localDob)) {
@@ -195,14 +242,29 @@ export function computeKhullarAyanamsa(utcDate, mode = 'hourly', localDob = null
   return (50.2388475 / 3600) * ((yr - 292) + (261 / 365) + dayPart);
 }
 
-// NOAA Upper-Limb Standard-Refraction (90.833 deg) Daily Sunrise in Local Minutes from Midnight
+// v7.9 BUG-12 Fix: SwissEph rise_trans() sunrise when available, with leap-year-aware NOAA fallback
 export function computeSunriseLocalMinutes(dob, lat, lon, tzOffsetHours) {
   if (!dob || lat === undefined || lon === undefined) return 360;
   const [y, m, d] = dob.split('-').map(Number);
+  if (isSwissEphReady() && typeof sweInstance?.rise_trans === 'function') {
+    try {
+      const midnightUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0) - Number(tzOffsetHours) * 3600000;
+      const jdMidnight = midnightUtcMs / 86400000 + 2440587.5;
+      const calcRise = sweInstance.SE_CALC_RISE ?? 1;
+      const res = sweInstance.rise_trans(jdMidnight, sweInstance.SE_SUN, '', sweInstance.SEFLG_SWIEPH, calcRise, [Number(lon), Number(lat), 0], 1013.25, 15);
+      const jdRise = typeof res === 'number' ? res : (Array.isArray(res) ? res[0] : res?.transitTime);
+      if (typeof jdRise === 'number' && jdRise > jdMidnight && jdRise < jdMidnight + 1.0) {
+        return (jdRise - jdMidnight) * 1440.0;
+      }
+    } catch {
+      // Fall through cleanly to leap-year NOAA calculation
+    }
+  }
+  const isLeap = (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
   const startOfYr = Date.UTC(y, 0, 1);
   const curDay = Date.UTC(y, m - 1, d);
   const doy = Math.floor((curDay - startOfYr) / 86400000) + 1;
-  const gamma = (2 * Math.PI / 365.0) * (doy - 1);
+  const gamma = (2 * Math.PI / (isLeap ? 366.0 : 365.0)) * (doy - 1);
   const eqtime = 229.18 * (
     0.000075
     + 0.001868 * Math.cos(gamma)
@@ -516,16 +578,24 @@ export function computeEphemerisSync(jdUT, geoLat, lon, useSwiss = true) {
       };
       const planetsTrop = {};
       const speeds = {};
-      let usedMoshier = false;
+      let usedMoshier = approxYr < 1800 || approxYr > 2400;
       for (const [k, id] of Object.entries(map)) {
         const res = swe.calc_ut(jdUT, id, flags);
         planetsTrop[k] = norm360(res[0]);
         speeds[k] = typeof res[3] === 'number' ? res[3] : 0;
-        // Fix #6: Detect if SwissEph silently fell back to Moshier (SEFLG_MOSEPH = 4) when .se1 files are absent
         const rFlag = typeof res?.rflag === 'number' ? res.rflag : (typeof res?.flag === 'number' ? res.flag : null);
         if (rFlag !== null && swe.SEFLG_MOSEPH && (rFlag & swe.SEFLG_MOSEPH)) {
           usedMoshier = true;
         }
+      }
+      // v7.9 BUG-05 Fix: Float64Array has no .rflag — detect silent Moshier fallback by comparing SWIEPH vs MOSEPH Moon
+      if (!usedMoshier && swe.SEFLG_MOSEPH) {
+        try {
+          const moMoshier = swe.calc_ut(jdUT, swe.SE_MOON, swe.SEFLG_MOSEPH);
+          if (moMoshier && Math.abs(norm360(moMoshier[0]) - planetsTrop.Mo) < 1e-12) {
+            usedMoshier = true;
+          }
+        } catch { /* ignore */ }
       }
       planetsTrop.Ke = norm360(planetsTrop.Ra + 180);
       speeds.Ke = speeds.Ra;

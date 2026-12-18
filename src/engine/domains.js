@@ -148,25 +148,46 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
   const birthMarakaCount = birthLords.filter((l) => evalPlanetStrict(chart, kc, l, deathEv).pass).length;
   const infantMortalityRisk = tier.startsWith('SHORT') && jointCoRulerCount >= 2 && birthMarakaCount >= 2;
 
-  const c8All = new Set([...kc.analysis[c8SSL].inv, ...kc.analysis[c8SSL].com, ...kc.analysis[c8SSL].end]);
-  const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
-  const c8Links8and12 = c8All.has(8) && c8All.has(12);
+  // v7.9 BUG-02 Fix (YTH Ch. 6 p. 395 & Kalamsa Ch. 14 p. 354):
+  // Require C8 SSL to link both 8 & 12 across inv/com/end AND actively commit in com to {8, 12} or >=2 Maraka/Badhaka houses
+  // (eliminates false positives on Jackie Kennedy natural lymphoma & surviving Bath Elder Twin, while passing Bath Younger, Senna & Trivandrum!)
+  const c8A = kc.analysis[c8SSL];
+  const ascA = kc.analysis[ascSSL];
+  const c8All = new Set([...c8A.inv, ...c8A.com, ...c8A.end]);
+  const ascAll = new Set([...ascA.inv, ...ascA.com, ...ascA.end]);
+  const c8Com = new Set(c8A.com);
+  const c8ComMarakaHits = lonSets.maraka.filter((h) => c8Com.has(h)).length;
+  const c8CommitsFatal = c8Com.has(8) || c8Com.has(12) || c8ComMarakaHits >= 2;
+  const c8Links8and12 = c8All.has(8) && c8All.has(12) && c8CommitsFatal;
   const ascLinks8and12 = ascAll.has(8) && ascAll.has(12);
-  // v7.7 Fix (Kalamsa Ch. 14 p. 354 Ayrton Senna): Include 8th Cusp violent sign (e.g. Leo) alongside 8th SSL & 8th SSL Star Lord!
+
   const c8CuspViolent = Boolean(SIGNS[chart.cusps[7].signIdx]?.violent);
   const c8sslViolent = Boolean(SIGNS[chart.planets[c8SSL].signIdx]?.violent);
   const c8sslStl = chart.planets[c8SSL].stl;
   const c8sslStlViolent = kc.expandNode(c8sslStl).some((p) => Boolean(SIGNS[chart.planets[p].signIdx]?.violent));
-  const c8Violent = c8CuspViolent || c8sslViolent || c8sslStlViolent;
+  const c8Violent = c8sslViolent || c8sslStlViolent || (c8CuspViolent && (c8Com.has(8) || c8Com.has(12)));
   const unnaturalDeathFlag = c8Links8and12 && ascLinks8and12 && c8Violent;
 
+  // v7.9 BUG-11 Fix (Key to Learn L9 pp. 75-77):
+  // Evaluate each identity of Ra/Ke independently & implement ALL 3 Conditions (a/b: 1&8 -> Maraka+Badhaka; c: 1 -> 2&7 or 8+Badhaka)
+  const checkSuicideIdentity = (idp) => {
+    const a = kc.analysis[idp];
+    const inv = a.inv;
+    const com = a.com;
+    const end = a.end;
+    const condAB = ((inv.includes(1) && (inv.includes(8) || com.includes(8)))
+      || (inv.includes(8) && (inv.includes(1) || com.includes(1))))
+      && (com.includes(2) || com.includes(7) || com.includes(8))
+      && com.includes(lonSets.badhaka);
+    const condC = inv.includes(1)
+      && ((com.includes(2) && com.includes(7)) || (com.includes(8) && com.includes(lonSets.badhaka)));
+    const essOk = end.includes(8) || end.includes(2) || end.includes(7) || end.includes(lonSets.badhaka);
+    return (condAB || condC) && essOk;
+  };
   const checkSuicideCusp = (p) => {
-    const a = kc.analysis[p];
-    const has1and8 = (a.inv.includes(1) && (a.inv.includes(8) || a.com.includes(8)))
-      || (a.inv.includes(8) && (a.inv.includes(1) || a.com.includes(1)));
-    const hasMarakaBadhaka = (a.com.includes(2) || a.com.includes(7) || a.com.includes(8)) && a.com.includes(lonSets.badhaka);
-    const essOk = a.end.includes(8) || a.end.includes(2) || a.end.includes(7) || a.end.includes(lonSets.badhaka);
-    return has1and8 && hasMarakaBadhaka && essOk;
+    const ids = kc.expandNode(p);
+    // Per B1 L9 p. 76 (Fig 9): Node-as-Node takes precedence when checking Cusp SSL suicide promise
+    return checkSuicideIdentity(ids[0]) || (ids.length > 1 && ids.slice(1).every(checkSuicideIdentity));
   };
   const suicidePromise = checkSuicideCusp(ascSSL) && checkSuicideCusp(c8SSL);
   const suicideAttemptFlag = kc.analysis[ascSSL].inv.includes(12) && kc.analysis[ascSSL].com.includes(8);

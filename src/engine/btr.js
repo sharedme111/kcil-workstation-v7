@@ -3,12 +3,13 @@ import {
 } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
 import {
-  computeSunriseLocalMinutes, formatDateInTimezone, parseDateTimeUTC, resolveTzOffsetHours, shiftTimeStr,
+  buildEventCastBirth, computeSunriseLocalMinutes, formatDateInTimezone,
+  parseDateTimeUTC, resolveTzOffsetHours, shiftDateTime,
 } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { analyzeKhullarChart } from './interlinks.js';
 import { evalPlanetStrict } from './promise.js';
-import { computeDashaAt } from './dasha.js';
+import { computeDashaAt, evaluateDashaTriplet } from './dasha.js';
 import { castProgressedChart } from './progression.js';
 import { evalTransitPlanetL11 } from './transit.js';
 
@@ -48,17 +49,19 @@ export function evaluateBtrGates(chart, kc, gender = 'M', tob = '12:00:00', dash
   const mo = chart.planets.Mo;
   const su = chart.planets.Su;
 
-  const sig1710 = (p) => {
-    const s = new Set([...kc.analysis[p].inv, ...kc.analysis[p].com]);
+  const sig1710 = (p) => kc.expandNode(p).some((id) => {
+    const a = kc.analysis[id];
+    const s = new Set([...a.inv, ...a.com, ...(a.cuspsDirect || [])]);
     return [1, 7, 10].some((h) => s.has(h));
-  };
+  });
 
+  // v7.9 BUG-01 Fix (YTH Ch. 5 p. 262): Co-rulers need NOT link 1, 7, and 10 simultaneously (1&7 or 7&10 suffices; fixes Bath Twins!)
   const ascLinksCount = [asc.rl, asc.stl, asc.sl, asc.ssl].filter(sig1710).length;
   const ascSslA = kc.analysis[asc.ssl];
   const ascSslLinks10 = ascSslA.inv.includes(10)
     || ((ascSslA.inv.includes(1) || ascSslA.inv.includes(7)) && ascSslA.com.includes(10))
     || (ascSslA.hasPS && ascSslA.cuspsDirect.includes(10));
-  const g1 = ascLinksCount >= 2 && ascSslLinks10;
+  const g1 = ascLinksCount >= 2 && sig1710(asc.ssl);
 
   const ascVirtuals = kc.getVirtualSSLs ? kc.getVirtualSSLs(1) : [];
   const g2Direct = kc.areRelated(asc.ssl, mo.stl, { ascIsMoonAutoPass: true });
@@ -134,35 +137,31 @@ export function evaluateGeneticalConnections(chart, kc, relativeMoonStars = {}) 
   return { rows, passedCount, totalCount: rows.length, allPass: rows.length > 0 && passedCount === rows.length };
 }
 
-function checkEventOnCandidate(cChart, cKc, birth, candTob, ce, ayanMode, dashaYearDays) {
+// v7.9 BUG-04 & BUG-08 Fix: Use buildEventCastBirth (DST/location-safe) & shared evaluateDashaTriplet (Co-Ruler + L12 Consonance)
+function checkEventOnCandidate(cChart, cKc, birth, candDob, candTob, ce, ayanMode, dashaYearDays) {
   const evObj = APPENDIX_B_EVENTS.find((e) => e.id === ce.eventId) || APPENDIX_B_EVENTS[0];
   const priOk = evalPlanetStrict(cChart, cKc, cChart.cusps[evObj.primary - 1].ssl, evObj, { isPrimaryCuspSSL: true }).pass;
   const evTime = ce.time || '12:00:00';
-  const { utcMs } = parseDateTimeUTC(ce.date, evTime, birth.tzName, birth.tzOverride, Number(birth.lon));
+  const evBirth = buildEventCastBirth(birth, ce.date, evTime, ce.eventLoc || null);
+  const { utcMs } = parseDateTimeUTC(evBirth.dob, evBirth.tob, evBirth.tzName, evBirth.tzOverride, Number(evBirth.lon));
   const da = computeDashaAt(cChart.utcMs, cChart.planets.Mo.deg, utcMs, dashaYearDays);
 
-  const mdE = evalPlanetStrict(cChart, cKc, da.MD, evObj, { strictDashaEssential: true });
-  const adE = evalPlanetStrict(cChart, cKc, da.AD, evObj, { strictDashaEssential: true });
-  const pdE = evalPlanetStrict(cChart, cKc, da.PD, evObj, { strictDashaEssential: true });
-  const dashaOk = evObj.freq === 'rare'
-    ? (mdE.pass && adE.pass && pdE.pass)
-    : evObj.freq === 'moderate'
-      ? (!mdE.denied && adE.pass && pdE.pass)
-      : (!mdE.denied && !adE.denied && pdE.pass);
+  const dashaTri = evaluateDashaTriplet(cChart, cKc, da.MD, da.AD, da.PD, evObj);
+  const dashaOk = dashaTri.seqPass;
 
-  const pr = castProgressedChart(cChart, { ...birth, tob: candTob }, ce.date, evTime, evObj.primary, dashaYearDays);
+  const pr = castProgressedChart(cChart, { ...birth, dob: candDob, tob: candTob }, ce.date, evTime, evObj.primary, dashaYearDays, ce.eventLoc || null);
   const progAscOk = [pr.progAsc.rl, pr.progAsc.stl, pr.progAsc.sl, pr.progAsc.ssl]
     .some((p) => evalPlanetStrict(cChart, cKc, p, evObj).pass);
-  const progOk = progAscOk
-    && evalPlanetStrict(pr.chart, pr.kc, da.AD, evObj).pass
-    && evalPlanetStrict(pr.chart, pr.kc, da.PD, evObj).pass;
+  const progTri = evaluateDashaTriplet(pr.chart, pr.kc, da.MD, da.AD, da.PD, evObj);
+  const progOk = progAscOk && progTri.aE.pass && progTri.pdEffectivePass;
 
-  const tr = castChart({ ...birth, dob: ce.date, tob: evTime }, { ayanMode, rotateHouse: 1 });
+  const tr = castChart(evBirth, { ayanMode, rotateHouse: 1 });
   const trRow = evalTransitPlanetL11(cChart, cKc, tr, evObj.inauspicious ? 'Sa' : 'Ju', evObj);
   const trOk = trRow.gatePass || (trRow.gate3 && trRow.excitationPass);
   return priOk && dashaOk && progOk && trOk;
 }
 
+// v7.9 BUG-03 Fix: Use calendar-aware shiftDateTime so midnight-adjacent sweeps never wrap +24h on the same date!
 export function runMultiEventCalibrationSweep(birth, opts = {}) {
   const { ayanMode = 'hourly', dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, rangeSec = 120, stepSec = 15 } = opts;
   const evs = birth.events || [];
@@ -171,18 +170,19 @@ export function runMultiEventCalibrationSweep(birth, opts = {}) {
   const rows = [];
 
   for (let delta = -rangeSec; delta <= rangeSec; delta += stepSec) {
-    const candTob = shiftTimeStr(birth.tob, delta);
-    const cChart = castChart({ ...birth, tob: candTob }, { ayanMode, rotateHouse: 1 });
+    const { dob: candDob, tob: candTob } = shiftDateTime(birth.dob, birth.tob, delta);
+    const cChart = castChart({ ...birth, dob: candDob, tob: candTob }, { ayanMode, rotateHouse: 1 });
     const cKc = analyzeKhullarChart(cChart);
     const asc = cChart.cusps[0];
     const btr = evaluateBtrGates(cChart, cKc, birth.gender, candTob, dashaYearDays);
 
-    const evRes = evs.map((ce) => checkEventOnCandidate(cChart, cKc, birth, candTob, ce, ayanMode, dashaYearDays));
+    const evRes = evs.map((ce) => checkEventOnCandidate(cChart, cKc, birth, candDob, candTob, ce, ayanMode, dashaYearDays));
     const trainPassed = evs.reduce((acc, ce, idx) => acc + (!ce.isHoldout && evRes[idx] ? 1 : 0), 0);
     const holdoutPassed = evs.reduce((acc, ce, idx) => acc + (ce.isHoldout && evRes[idx] ? 1 : 0), 0);
 
     rows.push({
       delta,
+      dob: candDob,
       tob: candTob,
       ascSSL: asc.ssl,
       arc: asc.ssArcPct,
@@ -219,7 +219,8 @@ export function computeVedicDayLord(dob, tob, lat, lon, tzOffsetHours) {
 export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayanMode = 'hourly') {
   const tzName = locationCtx.tzName || 'Asia/Kolkata';
   const tzOverride = locationCtx.tzOverride ?? '';
-  const { dob: dStr, tob: tStr, offsetHours } = formatDateInTimezone(nowDate, tzName, tzOverride);
+  // v7.9 BUG-06 Fix: Pass longitude into formatDateInTimezone so LMT works in Live RPs!
+  const { dob: dStr, tob: tStr, offsetHours } = formatDateInTimezone(nowDate, tzName, tzOverride, Number(locationCtx.lon));
   const rpChart = castChart(
     {
       ...locationCtx,
@@ -238,13 +239,7 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
   const moon = rpChart.planets.Mo;
   const sun = rpChart.planets.Su;
 
-  const sslStl = rpChart.planets[asc.ssl].stl;
-  const ampmModality = SIGNS[rpChart.planets[sslStl].signIdx].modality;
-  const ampmBand = ampmModality === 'Movable'
-    ? 'Movable Sign → 00:00 to 08:00 hrs'
-    : ampmModality === 'Fixed'
-      ? 'Fixed Sign → 08:00 to 16:00 hrs'
-      : 'Common Sign → 16:00 to 24:00 hrs';
+  // v7.9 BUG-06 Fix: Removed unverified Movable/Fixed/Common AM/PM band claim (not present in B1–B3)
 
   const rpAscSeries = [asc.pral, asc.sukl, asc.ssl, asc.sl, asc.stl, asc.rl];
   const rpMoonSeries = [moon.pral, moon.sukl, moon.ssl, moon.sl, moon.stl, moon.rl];
@@ -294,8 +289,7 @@ export function computeLiveRulingPlanets(locationCtx, nowDate = new Date(), ayan
     asc,
     moon,
     sun,
-    ampmModality,
-    ampmBand,
+    ampmBand: null,
     rpAscSeries,
     rpMoonSeries,
     rpAscRanked,
