@@ -98,3 +98,15 @@ Resolves the 3 timing gaps uncovered by auditing the 50-row S.P. Khullar book sp
   - **Family Birth Dates (Auto Moon Star):** Enter only birth dates (no birth time needed) for Father, Mother, Younger/Elder Sibling, Spouse, and 1st Child — auto-computing Moon Star Lord(s) including Nakshatra boundary days (`spansTwoStars`) and evaluating Genetical Connections + Virtual SSLs.
   - **1-Click Fine-Tune Jump:** Apply the top-ranked candidate time and jump directly into `5-Clock Multi-Event Calibration (±2m)` to lock the exact birth second.
 - **Updated Guidance & Learn KCIL Encyclopedia (`guidance.js`):** Added `GUIDE_CARDS['btr:easy']`, documented **Easy-Facts & Sibling BTR (L13)** and **Genetical Connections (Family Moon Stars)**, and synced 4 stale concept descriptions (Matchmaking 5th cusp on both partners, YTH Ch. 2 p. 22 Earth-to-Akash Tattva order, `≤33 / 33–66 / >66` Longevity tiers, and 4-Gate Zero Longevity).
+
+## v7.11 — Streamlined 4-Field Birth Form UX, Autosave & `swisseph-wasm@1.0.0` Lifecycle
+
+- **Streamlined 4-Field Primary Form (`BirthProfileForm.jsx`, `App.jsx`, `NatalDomainsTab.jsx`):** Cut the 14-field flat grid down to **4 essential inputs** (`Date of Birth`, forgiving `Time of Birth`, segmented `Male | Female` toggle, and searchable 27-city Combobox with custom city support) plus optional `Name`. Moved Coordinates, Timezone/UTC Offset, and Book Edition settings into a collapsible Advanced drawer with a live summary pill, moved Reference Chart quick-load to the header bar, and moved Chart Rotation (`1–12`) beside the Chart Diagram.
+- **Forgiving Inline Validation & Error Recovery (`uxHelpers.js`, `BirthProfileForm.jsx`):** Added `parseFlexibleTimeInput()` (`2:30 PM`, `1430`, `9:5` → `HH:MM:SS`), `parseCoordinateInput()` (decimal or DMS `23N01'21"`, eliminating blank-to-`0°` Null Island resets), `step="any"` decimal UTC offsets (Nepal `+5.75` / LMT), spring-forward DST gap detection (`detectDstAmbiguity`), and an explicit **"Paused"** chip so stale cusps are never mistaken for live recalculations.
+- **Debounced Autosave, Draft Recovery & Undo (`uxHelpers.js`, `App.jsx`):** Added `600ms` debounced `localStorage` draft autosave with graceful Private Mode / Quota error handling, reload draft recovery banner, and 6-second **Undo** toasts for destructive chart switches.
+- **Latest `swisseph-wasm@^1.0.0` Integration & Print Fix (`swissWasm.js`, `App.jsx`, `package.json`):** Hardened `swisseph-wasm@1.0.0` (AGPL-3.0-or-later) with `retrySwissEph()`, `closeSwissEph()`, runtime version tracking, and fixed printable report Dasha rendering (`liveNow.d.MD..PrD`).
+
+## v7.11.1 — Upgraded Ephemeris Dependency to `swisseph-wasm@^1.1.0`
+
+- **Dependency Upgrade (`package.json`):** Updated `swisseph-wasm` from `^1.0.0` to **`^1.1.0`** (latest npm release).
+- **Adapter & UI Sync (`src/ephemeris/swissWasm.js`, `src/App.jsx`, `index.html`, `tests/v711UxFormAndSwiss10.test.js`):** Updated `getSwissStatus().packageVersion` to `'1.1.0'`, added defensive 0/1-indexed `houses().cusps` handling, updated UI WASM status badges/notifications to `swisseph-wasm 1.1`, and synced the Vitest lifecycle suite.

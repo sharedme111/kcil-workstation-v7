@@ -1,5 +1,5 @@
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
-import { CITY_PRESETS } from '../ephemeris/constants.js';
+import { CITY_PRESETS, POLAR_CIRCLE_DEG, STORAGE_KEY_DRAFT } from '../ephemeris/constants.js';
 
 export const POPULAR_EVENT_IDS = [
   'h7_marriage',
@@ -103,21 +103,29 @@ export function clampHoraryNumber(val) {
   return n;
 }
 
-// Clean "New Chart" factory (empty events array so previous preset's life events never leak!)
+// Clean "New Chart" factory — inherits user's preferred city/timezone, makes Name optional, empty events[]
 export function createBlankBirthProfile(cityPreset = CITY_PRESETS[1]) {
+  const loc = cityPreset || CITY_PRESETS[1];
   return {
     chartId: `chart_${Date.now()}`,
-    name: 'New Native',
+    name: '',
     gender: 'M',
     dob: '1995-01-01',
     tob: '12:00:00',
-    place: cityPreset.name,
-    lat: cityPreset.lat,
-    lon: cityPreset.lon,
-    tzName: cityPreset.tzName,
-    tzOverride: '',
+    place: loc.place || loc.name || CITY_PRESETS[1].name,
+    lat: loc.lat ?? CITY_PRESETS[1].lat,
+    lon: loc.lon ?? CITY_PRESETS[1].lon,
+    tzName: loc.tzName || CITY_PRESETS[1].tzName,
+    tzOverride: loc.tzOverride ?? '',
+    isApproxTime: false,
     events: [],
   };
+}
+
+export function formatChartDisplayName(birth) {
+  const trimmed = (birth?.name || '').trim();
+  if (trimmed) return trimmed;
+  return birth?.dob ? `Chart (${birth.dob})` : 'Untitled Chart';
 }
 
 // Safe chart identity & upsert (never silently overwrites a different client who shares the same first name!)
@@ -190,4 +198,198 @@ export function countManualOverrides(overrides) {
   const pCount = Object.values(overrides.planets || {}).filter((v) => v !== '' && v !== undefined && v !== null).length;
   const cCount = Object.values(overrides.cusps || {}).filter((v) => v !== '' && v !== undefined && v !== null).length;
   return pCount + cCount;
+}
+
+
+// =========================================================================
+// v7.11 UX Form Helpers: Forgiving Time/Coord Parsers, Inline Validation & Safe Autosave
+// =========================================================================
+
+// Accepts "14:30", "14:30:15", "2:30 PM", "2:30:15 pm", "12:15 am", "1430", "9:5" -> "HH:MM:SS" or null
+export function parseFlexibleTimeInput(str) {
+  if (typeof str !== 'string') return null;
+  const raw = str.trim();
+  if (!raw) return null;
+
+  // Compact 4-digit or 6-digit 24-hr military time (e.g. "1430", "090515")
+  const compact = raw.match(/^(\d{2})(\d{2})(\d{2})?$/);
+  if (compact) {
+    const hh = Number(compact[1]);
+    const mm = Number(compact[2]);
+    const ss = compact[3] !== undefined ? Number(compact[3]) : 0;
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59) {
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    }
+    return null;
+  }
+
+  // Flexible HH:MM(:SS) with optional AM/PM
+  const m = raw.match(/^(\d{1,2})[:.](\d{1,2})(?:[:.](\d{1,2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/i);
+  if (!m) return null;
+  let hh = Number(m[1]);
+  const mm = Number(m[2]);
+  const ss = m[3] !== undefined ? Number(m[3]) : 0;
+  const mer = m[4] ? m[4].replace(/\./g, '').toLowerCase() : null;
+
+  if (mm < 0 || mm > 59 || ss < 0 || ss > 59) return null;
+  if (mer) {
+    if (hh < 1 || hh > 12) return null;
+    if (mer === 'pm' && hh !== 12) hh += 12;
+    if (mer === 'am' && hh === 12) hh = 0;
+  } else if (hh < 0 || hh > 23) {
+    return null;
+  }
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+// Accepts decimal ("23.0225", "-73.8167") OR DMS ("23°01'21"N", "23N01'21", "72E34", "73W49'12"")
+// Never turns empty string "" into 0 (fixes Null Island bug!)
+export function parseCoordinateInput(val, axis = 'lat') {
+  const maxAbs = axis === 'lat' ? 90 : 180;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val) || Math.abs(val) > maxAbs) {
+      return { valid: false, value: null, error: `${axis === 'lat' ? 'Latitude' : 'Longitude'} must be between -${maxAbs}° and +${maxAbs}°.` };
+    }
+    return { valid: true, value: Number(val.toFixed(6)), error: null };
+  }
+  if (typeof val !== 'string') {
+    return { valid: false, value: null, error: `Enter a valid ${axis === 'lat' ? 'latitude' : 'longitude'}.` };
+  }
+  const raw = val.trim();
+  if (!raw) {
+    return { valid: false, value: null, error: `${axis === 'lat' ? 'Latitude' : 'Longitude'} is required (cannot be blank).` };
+  }
+
+  // Plain signed decimal
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(raw)) {
+    const num = Number(raw);
+    if (!Number.isFinite(num) || Math.abs(num) > maxAbs) {
+      return { valid: false, value: null, error: `${axis === 'lat' ? 'Latitude' : 'Longitude'} must be between -${maxAbs}° and +${maxAbs}°.` };
+    }
+    return { valid: true, value: Number(num.toFixed(6)), error: null };
+  }
+
+  // DMS formats: 23N01'21", 23°01'21"N, 72E34, 40 42 N
+  const hemiPat = axis === 'lat' ? '([NS])' : '([EW])';
+  const reMid = new RegExp(`^(\\d{1,3})\\s*${hemiPat}\\s*(\\d{1,2})(?:\\s*['’:\\s]\\s*(\\d{1,2}(?:\\.\\d+)?))?["”]?$`, 'i');
+  const reEnd = new RegExp(`^(\\d{1,3})[°\\s:]+(\\d{1,2})(?:['’\\s:]+(\\d{1,2}(?:\\.\\d+)?))?["”\\s]*${hemiPat}$`, 'i');
+  const m1 = raw.match(reMid);
+  const m2 = !m1 ? raw.match(reEnd) : null;
+
+  let deg; let min; let sec; let hemi;
+  if (m1) {
+    deg = Number(m1[1]); hemi = m1[2].toUpperCase(); min = Number(m1[3]); sec = m1[4] ? Number(m1[4]) : 0;
+  } else if (m2) {
+    deg = Number(m2[1]); min = Number(m2[2]); sec = m2[3] ? Number(m2[3]) : 0; hemi = m2[4].toUpperCase();
+  } else {
+    return {
+      valid: false,
+      value: null,
+      error: axis === 'lat' ? "Use decimal (23.0225) or DMS (23N01'21\")." : "Use decimal (72.5714) or DMS (72E34'17\").",
+    };
+  }
+  if (min >= 60 || sec >= 60) {
+    return { valid: false, value: null, error: 'Minutes and seconds must be below 60.' };
+  }
+  const sign = (hemi === 'S' || hemi === 'W') ? -1 : 1;
+  const dec = sign * (deg + min / 60 + sec / 3600);
+  if (Math.abs(dec) > maxAbs) {
+    return { valid: false, value: null, error: `${axis === 'lat' ? 'Latitude' : 'Longitude'} must be between -${maxAbs}° and +${maxAbs}°.` };
+  }
+  return { valid: true, value: Number(dec.toFixed(6)), error: null };
+}
+
+export function validateBirthForm(birth, rawInputs = {}, todayStr = null) {
+  const errors = {};
+  const warnings = {};
+
+  if (!isValidDateStr(birth?.dob)) {
+    errors.dob = 'Enter a valid calendar date (YYYY-MM-DD).';
+  } else {
+    const yr = Number(birth.dob.slice(0, 4));
+    if (yr < 1800 || yr > 2400) warnings.outOfRange = 'Outside bundled SwissEph .se1 range (1800–2400 AD).';
+    if (birth.dob < '1950-01-01' && !birth.tzOverride && birth.tzName !== 'LMT') {
+      warnings.pre1950 = 'Pre-1950 birth: consider Local Mean Time (LMT) or a manual UTC offset.';
+    }
+    if (todayStr && birth.dob > todayStr) {
+      warnings.futureDate = 'Birth date is in the future (ok for muhurta/forecasting).';
+    }
+  }
+
+  const tobRaw = rawInputs.tob !== undefined ? rawInputs.tob : birth?.tob;
+  const parsedTob = parseFlexibleTimeInput(tobRaw);
+  if (!parsedTob) {
+    errors.tob = 'Enter a valid time (e.g., 14:30, 14:30:15, or 2:30 PM).';
+  } else {
+    const [, mm, ss] = parsedTob.split(':').map(Number);
+    if (birth?.isApproxTime || (ss === 0 && mm % 5 === 0)) {
+      warnings.roundedTime = 'Approximate / rounded birth time — calibrate in Easy-Facts BTR before exact timing.';
+    }
+  }
+
+  const latRaw = rawInputs.lat !== undefined ? rawInputs.lat : birth?.lat;
+  const latRes = parseCoordinateInput(latRaw, 'lat');
+  if (!latRes.valid) errors.lat = latRes.error;
+  else if (Math.abs(latRes.value) > POLAR_CIRCLE_DEG) {
+    warnings.polarLat = 'Above Polar Circle (66°33′) — chart auto-switches to Topocentric cusps.';
+  }
+
+  const lonRaw = rawInputs.lon !== undefined ? rawInputs.lon : birth?.lon;
+  const lonRes = parseCoordinateInput(lonRaw, 'lon');
+  if (!lonRes.valid) errors.lon = lonRes.error;
+
+  const tzRaw = rawInputs.tzOverride !== undefined ? rawInputs.tzOverride : birth?.tzOverride;
+  if (tzRaw !== '' && tzRaw !== null && tzRaw !== undefined) {
+    const num = Number(tzRaw);
+    if (!Number.isFinite(num) || num < -12 || num > 14) {
+      errors.tzOverride = 'UTC offset must be between -12 and +14 hours (e.g., 5.5, 5.75, -5).';
+    }
+  }
+
+  const errorCount = Object.keys(errors).length;
+  return {
+    valid: errorCount === 0,
+    errorCount,
+    errors,
+    warnings,
+    parsed: {
+      tob: parsedTob,
+      lat: latRes.value,
+      lon: lonRes.value,
+    },
+  };
+}
+
+// Safe localStorage draft autosave (handles Safari Private Mode & QuotaExceededError gracefully)
+export function saveActiveDraft(payload, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage) return { ok: false, error: 'Storage unavailable' };
+  try {
+    const wrapped = {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      ...payload,
+    };
+    storage.setItem(STORAGE_KEY_DRAFT, JSON.stringify(wrapped));
+    return { ok: true, savedAt: wrapped.savedAt, error: null };
+  } catch (err) {
+    return { ok: false, error: err?.name === 'QuotaExceededError' ? 'Storage full' : 'Private/restricted storage' };
+  }
+}
+
+export function loadActiveDraft(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(STORAGE_KEY_DRAFT);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.birth || !isValidDateStr(parsed.birth.dob) || !isValidTimeStr(parsed.birth.tob)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveDraft(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage) return;
+  try { storage.removeItem(STORAGE_KEY_DRAFT); } catch { /* noop */ }
 }

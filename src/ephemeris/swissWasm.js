@@ -5,9 +5,11 @@ let sweInstance = null;
 let sweInitPromise = null;
 let sweReady = false;
 let sweError = null;
+let sweVersion = null;
 
 /**
- * Initialize swisseph-wasm singleton (safe in both Node/Vitest and Browser).
+ * Initialize swisseph-wasm@^1.1.0 singleton (safe in both Node/Vitest and Browser).
+ * Resets sweInitPromise on failure so transient fetch/WASM init errors can be retried cleanly.
  */
 export async function initSwissEph() {
   if (sweReady && sweInstance) return sweInstance;
@@ -19,15 +21,37 @@ export async function initSwissEph() {
       sweInstance = swe;
       sweReady = true;
       sweError = null;
+      try {
+        sweVersion = typeof swe.version === 'function' ? String(swe.version()) : '1.1.0';
+      } catch {
+        sweVersion = '1.1.0';
+      }
       return swe;
     } catch (err) {
       sweError = err?.message || String(err);
       sweReady = false;
       sweInstance = null;
+      sweInitPromise = null;
       return null;
     }
   })();
   return sweInitPromise;
+}
+
+export function retrySwissEph() {
+  sweInitPromise = null;
+  sweError = null;
+  return initSwissEph();
+}
+
+export function closeSwissEph() {
+  if (sweInstance && typeof sweInstance.close === 'function') {
+    try { sweInstance.close(); } catch { /* noop */ }
+  }
+  sweInstance = null;
+  sweInitPromise = null;
+  sweReady = false;
+  sweVersion = null;
 }
 
 export function isSwissEphReady() {
@@ -35,7 +59,7 @@ export function isSwissEphReady() {
 }
 
 export function getSwissStatus() {
-  return { ready: sweReady, error: sweError };
+  return { ready: sweReady, error: sweError, version: sweVersion || '1.1.0', packageVersion: '1.1.0' };
 }
 
 export function calc_ut(jdUT, planetId, flags) {
@@ -175,6 +199,41 @@ export function parseDateTimeUTC(dob, tob, tzName, tzOverride, lon = null) {
   const utcDate = new Date(utcMs);
   const jd = utcMs / 86400000 + 2440587.5;
   return { utcMs, utcDate, jd, offset };
+}
+
+// v7.11 UX Edge Case #5: Detect non-existent spring-forward DST gap or fall-back ambiguous local time
+export function detectDstAmbiguity(dob, tob, tzName, tzOverride, lon = null) {
+  if (!dob || !tob || !tzName || tzName === 'UTC' || tzName === 'LMT') return { hasIssue: false, type: null };
+  if (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined && !Number.isNaN(Number(tzOverride))) {
+    return { hasIssue: false, type: null };
+  }
+  try {
+    const { utcDate, offset } = parseDateTimeUTC(dob, tob, tzName, '', lon);
+    const roundTrip = formatDateInTimezone(utcDate, tzName, '', lon);
+    const typedHM = tob.slice(0, 5);
+    const rtHM = roundTrip.tob.slice(0, 5);
+    if (roundTrip.dob !== dob || rtHM !== typedHM) {
+      return {
+        hasIssue: true,
+        type: 'dst_gap',
+        message: `${dob} ${typedHM} falls in a spring-forward DST gap for ${tzName} (browser resolved ${roundTrip.dob} ${rtHM}). Set a manual UTC±h offset if needed.`,
+        resolvedOffset: offset,
+      };
+    }
+    const earlierOff = resolveTzOffsetHours(dob, shiftTimeStr(tob, -3600), tzName, '', lon);
+    const laterOff = resolveTzOffsetHours(dob, shiftTimeStr(tob, 3600), tzName, '', lon);
+    if (earlierOff > laterOff && Math.abs(earlierOff - laterOff) >= 0.5) {
+      return {
+        hasIssue: true,
+        type: 'dst_fold',
+        message: `${dob} ${typedHM} is near a fall-back DST overlap in ${tzName} (UTC${earlierOff >= 0 ? '+' : ''}${earlierOff} vs UTC${laterOff >= 0 ? '+' : ''}${laterOff}). Confirm UTC±h offset if needed.`,
+        resolvedOffset: offset,
+      };
+    }
+    return { hasIssue: false, type: null, resolvedOffset: offset };
+  } catch {
+    return { hasIssue: false, type: null };
+  }
 }
 
 export function shiftTimeStr(tob, deltaSec) {
@@ -606,7 +665,8 @@ export function computeEphemerisSync(jdUT, geoLat, lon, useSwiss = true) {
       // Fix #6: Kalamsa Ch. 3 — Above Polar Circle (66°33'39") use true Polich-Page Topocentric ('T') with exact geoLat!
       const hsys = abovePolar ? 'T' : 'P';
       const hRes = swe.houses(jdUT, geoLat, lon, hsys);
-      const cuspsTrop = Array.from({ length: 12 }, (_, i) => norm360(hRes.cusps[i + 1]));
+      const cuspOffset = hRes?.cusps?.length === 12 ? 0 : 1;
+      const cuspsTrop = Array.from({ length: 12 }, (_, i) => norm360(hRes.cusps[i + cuspOffset]));
       return {
         engine: usedMoshier ? 'SwissEph WASM (Moshier)' : 'SwissEph WASM (SWIEPH)',
         usingSwiss: true,

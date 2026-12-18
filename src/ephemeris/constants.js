@@ -8,6 +8,7 @@ export const getMsPerYear = (yearDays = DEFAULT_DASHA_YEAR_DAYS) => yearDays * 8
 
 export const STORAGE_KEY_CHARTS = 'khullar_kcil_saved_charts_v7';
 export const STORAGE_KEY_THEME = 'khullar_kcil_theme_v7';
+export const STORAGE_KEY_DRAFT = 'khullar_kcil_active_draft_v7';
 
 export const PLANET_ORDER = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa', 'Ra', 'Ke'];
 export const PLANET_NAMES = {
@@ -116,12 +117,25 @@ export const CITY_PRESETS = [
   { name: 'Kolkata, India', lat: 22.5726, lon: 88.3639, tzName: 'Asia/Kolkata' },
   { name: 'Chennai, India', lat: 13.0827, lon: 80.2707, tzName: 'Asia/Kolkata' },
   { name: 'Bengaluru, India', lat: 12.9716, lon: 77.5946, tzName: 'Asia/Kolkata' },
+  { name: 'Hyderabad, India', lat: 17.3850, lon: 78.4867, tzName: 'Asia/Kolkata' },
+  { name: 'Pune, India', lat: 18.5204, lon: 73.8567, tzName: 'Asia/Kolkata' },
+  { name: 'Surat, India', lat: 21.1702, lon: 72.8311, tzName: 'Asia/Kolkata' },
+  { name: 'Vadodara, India', lat: 22.3072, lon: 73.1812, tzName: 'Asia/Kolkata' },
+  { name: 'Jaipur, India', lat: 26.9124, lon: 75.7873, tzName: 'Asia/Kolkata' },
+  { name: 'Lucknow, India', lat: 26.8467, lon: 80.9462, tzName: 'Asia/Kolkata' },
+  { name: 'Chandigarh, India', lat: 30.7333, lon: 76.7794, tzName: 'Asia/Kolkata' },
+  { name: 'Indore, India', lat: 22.7196, lon: 75.8577, tzName: 'Asia/Kolkata' },
   { name: 'Madurai, India', lat: 9.935556, lon: 78.130556, tzName: 'Asia/Kolkata' },
+  { name: 'Dubai, UAE', lat: 25.2048, lon: 55.2708, tzName: 'Asia/Dubai' },
   { name: 'London, UK', lat: 51.5074, lon: -0.1278, tzName: 'Europe/London' },
+  { name: 'Berlin, Germany', lat: 52.5200, lon: 13.4050, tzName: 'Europe/Berlin' },
   { name: 'New York, USA', lat: 40.7128, lon: -74.0060, tzName: 'America/New_York' },
+  { name: 'Los Angeles, USA', lat: 34.0522, lon: -118.2437, tzName: 'America/Los_Angeles' },
+  { name: 'Toronto, Canada', lat: 43.6532, lon: -79.3832, tzName: 'America/Toronto' },
   { name: 'Southampton, NY', lat: 40.884167, lon: -72.3900, tzName: 'America/New_York' },
   { name: 'Sao Paulo, Brazil', lat: -23.533333, lon: -46.616667, tzName: 'America/Sao_Paulo' },
   { name: 'Singapore', lat: 1.3521, lon: 103.8198, tzName: 'Asia/Singapore' },
+  { name: 'Tokyo, Japan', lat: 35.6762, lon: 139.6503, tzName: 'Asia/Tokyo' },
   { name: 'Sydney, Australia', lat: -33.8688, lon: 151.2093, tzName: 'Australia/Sydney' },
 ];
 

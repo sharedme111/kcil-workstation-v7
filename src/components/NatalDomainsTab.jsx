@@ -13,7 +13,7 @@ import { GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 export default function NatalDomainsTab({
   chart, kc, dashaYearDays = DEFAULT_DASHA_YEAR_DAYS, selectedEvent,
   natalSub, setNatalSub,
-  chartStyle, setChartStyle,
+  chartStyle, setChartStyle, rotateHouse = 1, setRotateHouse,
   expandedNodes, setExpandedNodes,
   practitionerMode = false, setPractitionerMode,
   onFindDates,
@@ -79,9 +79,24 @@ export default function NatalDomainsTab({
               {chartStyle === 'north'
                 ? <NorthIndianChartSVG chart={chart} dark={darkMode} mode={chartMode} />
                 : <SouthIndianChartSVG chart={chart} dark={darkMode} mode={chartMode} />}
-              <div className={`text-[11px] font-mono text-center space-y-0.5 ${mutedCls}`}>
+              <div className={`text-[11px] font-mono text-center space-y-1 ${mutedCls}`}>
                 <div>Ayanamsa: {chart.ayanDMS} • GeoLat: {chart.geoLat.toFixed(4)}° • {chart.houseSystem}</div>
                 <div>Moon: <b>{chart.planets.Mo.nak} P{chart.planets.Mo.pada}</b> • Asc: <b>{chart.cusps[0].nak} P{chart.cusps[0].pada}</b></div>
+                {setRotateHouse && (
+                  <div className="pt-1 flex items-center justify-center gap-1.5 font-sans">
+                    <span className="font-bold">Rotate House:</span>
+                    <select
+                      aria-label="Chart Rotation House 1 to 12"
+                      value={rotateHouse}
+                      onChange={(e) => setRotateHouse(Number(e.target.value))}
+                      className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${inputCls}`}
+                    >
+                      {Array.from({ length: 12 }, (_, i) => (
+                        <option key={i + 1} value={i + 1}>House {i + 1}{i === 0 ? ' (Natal Asc)' : ' as Asc'}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
 
