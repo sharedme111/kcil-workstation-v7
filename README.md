@@ -49,3 +49,11 @@ All P0, P1, and P2 discrepancies uncovered during the full chapter-by-chapter au
 - **Progression Year-Length Toggle (`ProgressionTransitTab.jsx`):** Dedicated inline `365.2422 d` (Book Dasha) vs `365.25 d` (True Astrology v4.3 Parity) toggle.
 - **Clean Printable Consultation Report (`App.jsx`, `index.css`):** Dedicated `@media print` client report with BTR gates, natal promise, and top timed MD–AD–PD windows.
 - **Golden Real-Person & Stage 1/2 Vitest Suites (`tests/realPeopleAA.test.js`, `tests/v77Stage1And2Fixes.test.js`).**
+
+## v7.8 — S.P. Khullar Book-Faithful Prediction & Clarity Calibration
+
+Focused strictly on S.P. Khullar's three books (*Key to Learn*, *Kalamsa & Cuspal Interlinks*, *Your True Horoscope 2nd Ed.*):
+- **Promise Strength Spectrum (0–100%) + Sub-Lord Stability Check (`promise.js`, `TimingTab.jsx`):** Replaces flat `OBSTRUCTED` labels with a clear 0–100% strength rating (`Strong Promise`, `Promised With Delay`, `Mixed / Conditional`, `Denied`) and adds the *Kalamsa* Ch. 14 p. 308 **Sub-Lord Stability Check** whenever birth time is unrectified (`BTR < 4/5`).
+- **YTH Ch. 5 p. 255 Co-Ruler & Joint-Period Dasha Qualification (`dasha.js`, `TimingTab.jsx`):** Bhukti/Antara lords that co-rule the Primary cusp while signifying supporting cusps now qualify (`CO_RULER_PASS`), Antara supporting contributors pair cleanly with Primary-linked Bhukti lords (`SUPPORT`), and every Stage 3 window displays **Joint House Coverage %** and **Confidence (`HIGH / GOOD / MODERATE`)**.
+- **Book-Faithful Sun & Moon Luminary Transit Locks (`transit.js`):** Evaluates Moon Star Lord and Sun Sub/Star Lord by cusp appearance & signification (per *Kalamsa* Ch. 13 p. 295 & Ch. 14 pp. 246, 322, 356) instead of over-strict full 3-level pass, and adds a 3-tier Stage 5 ladder (`Strict 4/4` → `Cascade 3/4` → `Luminary`).
+- **Pure S.P. Khullar UI Language:** Removed internal audit codes (`D1/D2/D3/D9/D10/D15/G1..G4`) from all user-facing screens, notes, and headings.

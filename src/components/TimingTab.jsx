@@ -12,7 +12,7 @@ import { getDateRangePreset, getEventWindowRange, isValidTimeStr, normalizeTimeI
 import { ChainInspector, EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function TimingTab({
-  chart, kc, birth, todayStr, ayanMode, dashaYearDays,
+  chart, kc, birth, btrIntegrity, todayStr, ayanMode, dashaYearDays,
   timingSub, setTimingSub,
   selectedEventId, setSelectedEventId, selectedEvent, natalPromise,
   finderStart, setFinderStart, finderEnd, setFinderEnd,
@@ -111,10 +111,34 @@ export default function TimingTab({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className={`lg:col-span-7 rounded-2xl border p-4 space-y-2 ${cardCls}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-extrabold text-sm">Stage 1 — Natal Promise Gate</h3>
-                <StatusBadge status={natalPromise.overall} dark={darkMode} />
+                <h3 className="font-extrabold text-sm">Stage 1 — Natal Promise &amp; Strength Assessment</h3>
+                <div className="flex items-center gap-1.5">
+                  {natalPromise.strength && (
+                    <span className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${
+                      natalPromise.strength.score >= 75 ? 'bg-emerald-500/15 text-emerald-600' :
+                      natalPromise.strength.score >= 55 ? 'bg-indigo-500/15 text-indigo-600' :
+                      natalPromise.strength.score >= 35 ? 'bg-amber-500/15 text-amber-600' :
+                      'bg-rose-500/15 text-rose-600'
+                    }`}>
+                      {natalPromise.strength.score}% • {natalPromise.strength.label}
+                    </span>
+                  )}
+                  <StatusBadge status={natalPromise.overall} dark={darkMode} />
+                </div>
               </div>
-              <p className={mutedCls}>{translatePromise(natalPromise.overall, selectedEvent.name)}</p>
+              <p className={mutedCls}>{natalPromise.strength?.summary || translatePromise(natalPromise.overall, selectedEvent.name)}</p>
+              {natalPromise.subLordCheck && (btrIntegrity?.score < 4 || !natalPromise.subLordCheck.agreesWithSSL) && (
+                <div className={`p-2 rounded-xl border text-[11px] ${
+                  btrIntegrity?.score < 4
+                    ? 'border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                    : subCardCls
+                }`}>
+                  <b>Sub-Lord Stability Check (Kalamsa Ch. 14 p. 308):</b> Asc SL (<b>{natalPromise.subLordCheck.ascSL}</b>: {natalPromise.subLordCheck.ascSubStatus}) &amp; H{selectedEvent.primary} SL (<b>{natalPromise.subLordCheck.priSL}</b>: {natalPromise.subLordCheck.priSubStatus}) → <b>{natalPromise.subLordCheck.subOverall}</b>
+                  {btrIntegrity?.score < 4 && (
+                    <span className="block text-[10px] mt-0.5">Birth time is not yet rectified to the exact second (BTR {btrIntegrity.score}/5) — verify Sub Lord alongside Sub-Sub Lord until rectified.</span>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <ChainInspector
                   label="Ascendant SSL"
@@ -191,7 +215,14 @@ export default function TimingTab({
                     onClick={() => onRunStage5And6(w)}
                     className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition disabled:opacity-60 ${activeWin?.id === w.id ? 'border-indigo-500 bg-indigo-500/10' : subCardCls}`}
                   >
-                    <div className="font-mono font-bold">{w.startStr} → {w.endStr}</div>
+                    <div>
+                      <div className="font-mono font-bold">{w.startStr} → {w.endStr}</div>
+                      {w.jointHouses && (
+                        <div className={`text-[10px] font-mono ${mutedCls}`}>
+                          Joint Houses: [{w.jointHouses.join(',')}] ({w.coveragePct}%) • {w.confidence || 'GOOD'}
+                        </div>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold">{w.md}-{w.ad}-{w.pd}</span>
                       <StatusBadge status={w.pStatus} dark={darkMode} />
@@ -252,7 +283,7 @@ export default function TimingTab({
                         onClick={() => onSelectStage5Day && onSelectStage5Day(d.date)}
                         className="text-left flex-1 flex flex-wrap items-center justify-between gap-1"
                       >
-                        <span><b>{d.date}{d.hitTime ? ` ${d.hitTime}` : ''}</b> • {d.exc4 ? '4/4' : '3/4'} ({d.excP}) • SD:{d.sd} PrD:{d.prd}</span>
+                        <span><b>{d.date}{d.hitTime ? ` ${d.hitTime}` : ''}</b> • {d.tier === 'STRICT_4/4' ? 'Strict 4/4' : d.tier === 'CASCADE_3/4' ? 'Cascade 3/4' : 'Luminary'} ({d.excP}) • SD:{d.sd} PrD:{d.prd}</span>
                         <span className={mutedCls}>Mo:{d.moStL} Su:{d.suSL}</span>
                       </button>
                       {onInspectDate && (

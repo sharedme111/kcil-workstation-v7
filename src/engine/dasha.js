@@ -123,9 +123,49 @@ function resolveNodeConsonance(chart, kc, nodePlanet, ev, opts) {
   };
 }
 
+/**
+ * v7.8 S.P. Khullar Period Lord Evaluator (YTH Ch. 5 p. 255 & Kalamsa Ch. 14 pp. 305, 310):
+ * 1. Direct or Indirect strict linkage pass.
+ * 2. YTH Ch. 5 p. 255 Co-Ruler Rule: If a Bhukti/Antara lord co-rules the Primary Cusp (RL/StL/SL/SSL or Bhava occupant)
+ *    AND signifies supporting cusps without being DENIED, it qualifies as CO_RULER_PASS!
+ */
+export function evalPeriodLordKhullar(chart, kc, planet, ev, opts = {}) {
+  const strict = evalPlanetStrict(chart, kc, planet, ev, opts);
+  if (strict.pass || strict.denied || opts.markeshAll3 || opts.requireAllRelevant) return strict;
+
+  const priCusp = chart.cusps[ev.primary - 1];
+  const priCoRulers = new Set([priCusp.rl, priCusp.stl, priCusp.sl, priCusp.ssl]);
+  const priOccs = new Set(kc.getVirtualSSLs ? kc.getVirtualSSLs(ev.primary) : []);
+  const ids = kc.analysis[planet].identities;
+  const isPrimaryCoRuler = ids.some((id) => priCoRulers.has(id) || priOccs.has(id));
+
+  if (isPrimaryCoRuler) {
+    const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, chart.badhakaHouse])) : ev.supporting;
+    const a = kc.analysis[planet];
+    const allH = new Set([...a.inv, ...a.com]);
+    const hitsSupporting = supporting.some((h) => allH.has(h));
+    const endRelevant = a.end.some((h) => h === ev.primary || supporting.includes(h));
+    if (hitsSupporting && endRelevant) {
+      return {
+        ...strict,
+        status: 'CO_RULER_PASS',
+        pass: true,
+        viaCoRuler: true,
+      };
+    }
+  }
+  return strict;
+}
+
+/**
+ * S.P. Khullar Joint-Period Dasha Screening (Kalamsa Ch. 14 + YTH Ch. 5 p. 255 + Key to Learn L12 Cases 1-4):
+ * Evaluates sequential MD -> AD -> PD permission, Co-Ruler qualification, and joint house coverage!
+ */
 export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 40) {
   const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
   const isNode = (p) => p === 'Ra' || p === 'Ke';
+  const supporting = ev.usesBadhaka ? Array.from(new Set([...ev.supporting, chart.badhakaHouse])) : ev.supporting;
+  const relPos = Array.from(new Set([ev.primary, ...supporting]));
   const out = [];
 
   for (const w of all) {
@@ -151,10 +191,11 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
     const adOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: adAlignRep, requireAllRelevant: repMDAD || repADPD, strictDashaEssential: true };
     const pdOpts = { isTripleNodeSelf: tripleSelf, alignWithRep: pdAlignRep, requireAllRelevant: repADPD, strictDashaEssential: true };
 
-    let mE = evalPlanetStrict(chart, kc, w.md, ev, mdOpts);
-    let aE = evalPlanetStrict(chart, kc, w.ad, ev, adOpts);
-    let pE = evalPlanetStrict(chart, kc, w.pd, ev, pdOpts);
+    let mE = evalPeriodLordKhullar(chart, kc, w.md, ev, mdOpts);
+    let aE = evalPeriodLordKhullar(chart, kc, w.ad, ev, adOpts);
+    let pE = evalPeriodLordKhullar(chart, kc, w.pd, ev, pdOpts);
 
+    // Key to Learn Lesson 12 Cases 3 & 4 Consonance
     if (!ev.isDeath && isNode(w.md) && mE.status === 'CONTRADICTORY_NODE' && aE.pass) {
       mE = resolveNodeConsonance(chart, kc, w.md, ev, mdOpts);
     }
@@ -165,18 +206,43 @@ export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, ye
       pE = resolveNodeConsonance(chart, kc, w.pd, ev, pdOpts);
     }
 
+    // Joint-Period Supporting Contribution (Kalamsa Ch. 14 pp. 305, 310, 326):
+    // When Bhukti already links directly/indirectly to Primary & Antara is not denied and contributes supporting cusps
+    const pdA = kc.analysis[w.pd];
+    const pdContributesSupport = !pE.denied && !repADPD
+      && supporting.some((h) => pdA.inv.includes(h) || pdA.com.includes(h))
+      && relPos.some((h) => pdA.end.includes(h));
+
+    const pdEffectivePass = pE.pass || (aE.pass && !ev.isDeath && pdContributesSupport);
+
     const seqPass = ev.freq === 'rare'
-      ? (mE.pass && aE.pass && pE.pass)
+      ? (mE.pass && aE.pass && pdEffectivePass)
       : ev.freq === 'moderate'
-        ? (!mE.denied && aE.pass && pE.pass)
-        : (!mE.denied && !aE.denied && pE.pass);
+        ? (!mE.denied && aE.pass && pdEffectivePass)
+        : (!mE.denied && !aE.denied && (pE.pass || (aE.pass && pdContributesSupport)));
 
     if (seqPass) {
+      const jointSet = new Set();
+      [w.md, w.ad, w.pd].forEach((lord) => {
+        const la = kc.analysis[lord];
+        [...la.inv, ...la.com].forEach((h) => { if (relPos.includes(h)) jointSet.add(h); });
+      });
+      const jointHouses = Array.from(jointSet).sort((a, b) => a - b);
+      const coveragePct = Math.round((jointHouses.length / Math.max(1, relPos.length)) * 100);
+      const confidence = (mE.pass && aE.pass && pE.pass && coveragePct === 100)
+        ? 'HIGH'
+        : (aE.pass && pE.pass && coveragePct >= 67)
+          ? 'GOOD'
+          : 'MODERATE';
+
       out.push({
         ...w,
         mStatus: mE.status,
         aStatus: aE.status,
-        pStatus: pE.status,
+        pStatus: pE.pass ? pE.status : 'SUPPORT',
+        jointHouses,
+        coveragePct,
+        confidence,
         mdAligned: mE.alignedRep || mdAlignRep,
         adAligned: aE.alignedRep || adAlignRep,
         pdAligned: pE.alignedRep || pdAlignRep,

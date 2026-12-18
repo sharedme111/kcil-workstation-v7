@@ -103,7 +103,7 @@ export default function NatalDomainsTab({
           </div>
 
           <div className={`rounded-2xl border p-4 overflow-x-auto ${cardCls}`}>
-            <h3 className="font-extrabold text-sm mb-2">9 Planets — PS-Gated Interlinks (D1), Bunching &amp; 3-Planet Nodes (G1)</h3>
+            <h3 className="font-extrabold text-sm mb-2">9 Planets — Positional Status (PS), Bunching &amp; 3-Planet Nodes</h3>
             <table className="w-full text-left border-collapse font-mono text-[11px]">
               <thead>
                 <tr className={`border-b ${darkMode ? 'border-slate-700' : 'border-slate-200'}`}>
@@ -364,7 +364,7 @@ export default function NatalDomainsTab({
               {raidData && (
                 <div className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
                   <div className="flex items-center justify-between">
-                    <h3 className="font-extrabold text-sm">D15 Raid Susceptibility Diagnostic (YTH Ch. 4)</h3>
+                    <h3 className="font-extrabold text-sm">Govt Raid &amp; Scrutiny Diagnostic (Your True Horoscope Ch. 4)</h3>
                     <StatusBadge status={raidData.verdict} dark={darkMode} />
                   </div>
                   <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>

@@ -81,6 +81,9 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
 
         branches.push({
           tag: `${stB}/${suB}/${ssB}`,
+          stB,
+          suB,
+          ssB,
           status,
           direct: directSupport || directRelFav,
           directRelFav,
@@ -100,22 +103,29 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
     }
   }
 
+  // v7.8 Khullar Calibration: Only flag internal branch contradiction when the Sub Lord (Commitment) itself splits
+  // between passing and denied — do not block a planet merely because one passive SSL/Star node branch differed!
   const hasPass = branches.some((b) => b.status === 'DIRECT' || b.status === 'INDIRECT' || b.status === 'OBSTRUCTED');
-  const hasDenied = branches.some((b) => b.status === 'DENIED');
-  const contradictory = branches.length > 1 && hasPass && hasDenied;
+  const subBranchesSplit = subBranches.length > 1
+    && subBranches.some((su) => branches.some((b) => b.suB === su && (b.status === 'DIRECT' || b.status === 'INDIRECT' || b.status === 'OBSTRUCTED')))
+    && subBranches.some((su) => branches.filter((b) => b.suB === su).every((b) => b.status === 'DENIED'));
 
   const rank = { DIRECT: 5, INDIRECT: 4, OBSTRUCTED: 3, FAIL: 1, DENIED: 0 };
-  const best = [...branches].sort((x, y) => (rank[y.status] ?? 0) - (rank[x.status] ?? 0))[0];
-  const status = contradictory ? 'CONTRADICTORY_NODE' : best.status;
+  const best = [...branches].sort((x, y) => {
+    const rDiff = (rank[y.status] ?? 0) - (rank[x.status] ?? 0);
+    if (rDiff !== 0) return rDiff;
+    return (y.comPos.length - y.comNeg.length) - (x.comPos.length - x.comNeg.length);
+  })[0];
+  const status = subBranchesSplit ? 'CONTRADICTORY_NODE' : best.status;
 
   const notes = [];
-  if (contradictory) notes.push(`G1 Split: branches diverge (${best.status} vs DENIED)`);
-  if (best.directRelFav) notes.push(`R-14 Non-negating favourable Sub (${best.comPos.join(',')} = 1/3/5/9/11 from H${primary})`);
-  if (best.selfPrimaryLink && !best.direct) notes.push(`Self-primary link (${primary}→${primary}; lacks supporting cusps)`);
-  if (best.repFail) notes.push(`D9 Repetition: lacks all [${Array.from(relPos).join(',')}]`);
-  if (best.adverseEndOnly) notes.push(`Adverse End-Result SSL (${pd.ssl} → [${best.endNeg.join(',')}]): occurs with troubled end / D2 fail`);
-  else if (best.necessary && !best.essential) notes.push(`D2 Essential Fail: SSL ${pd.ssl} hits zero relevant cusps`);
-  if (status === 'DENIED') notes.push(`D3 Linkage Denial: Sub commits to adverse [${best.comNeg.join(',')}] without positive support`);
+  if (subBranchesSplit) notes.push(`Node Commitment Split: Sub Lord ${a.effectiveSub} branches diverge (${best.status} vs DENIED)`);
+  if (best.directRelFav) notes.push(`Relative Favourable Commitment (${best.comPos.join(',')} = 1/3/5/9/11 from H${primary})`);
+  if (best.selfPrimaryLink && !best.direct) notes.push(`Self-Primary Link (${primary}→${primary}; lacks supporting cusps)`);
+  if (best.repFail) notes.push(`Same-Planet Repetition: must signify all relevant cusps [${Array.from(relPos).join(',')}]`);
+  if (best.adverseEndOnly) notes.push(`Adverse End-Result SSL (${pd.ssl} → [${best.endNeg.join(',')}]): event occurs with troubled end`);
+  else if (best.necessary && !best.essential) notes.push(`Essential SSL Unconfirmed: Sub-Sub Lord ${pd.ssl} hits zero relevant cusps`);
+  if (status === 'DENIED') notes.push(`Linkage Denial: Sub Lord commits only to adverse cusps [${best.comNeg.join(',')}] without positive support`);
 
   return {
     identity: idp,
@@ -130,6 +140,8 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
     comPos: best.comPos,
     comNeg: best.comNeg,
     endPos: best.endPos,
+    posCount: best.invPos.length + best.comPos.length + best.endPos.length,
+    negCount: best.comNeg.length + best.endNeg.length,
   };
 }
 
@@ -152,8 +164,7 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
   const allPass = profiles.every((p) => p.pass);
   const allDenied = profiles.every((p) => p.denied);
 
-  // v7.6 R-13 (Key to Learn Lesson 9 pp. 74, 76):
-  // If Ra/Ke is Cusp SSL and Node-as-Node passes while a rep denies -> WEAK_PROMISE (pass: true; Node takes precedence)
+  // Key to Learn Lesson 9 pp. 74, 76: If Ra/Ke is Cusp SSL and Node-as-Node passes while a rep denies -> WEAK_PROMISE (pass: true)
   const isNodeCuspSSL = Boolean(opts.isPrimaryCuspSSL) && (planet === 'Ra' || planet === 'Ke') && profiles.length > 1;
   const nodeSelfPassWithRepConflict = isNodeCuspSSL && profiles[0]?.pass && profiles.slice(1).some((p) => p.denied);
 
@@ -166,22 +177,97 @@ export function evalPlanetStrict(chart, kc, planet, ev, opts = {}) {
   else if (anyIndirect) status = 'INDIRECT';
   else if (anyObstructed) status = 'OBSTRUCTED';
 
+  const bestProfile = [...profiles].sort((a, b) => (b.posCount - b.negCount) - (a.posCount - a.negCount))[0];
+
   return {
     planet,
     status,
     pass: status === 'DIRECT' || status === 'INDIRECT' || status === 'OBSTRUCTED' || status === 'WEAK_PROMISE',
     denied: status === 'DENIED',
     alignedRep: (planet === 'Ra' || planet === 'Ke') && opts.alignWithRep && ids.includes(opts.alignWithRep) ? opts.alignWithRep : null,
+    posCount: bestProfile?.posCount ?? 0,
+    negCount: bestProfile?.negCount ?? 0,
     profiles,
   };
 }
 
+// v7.8 Khullar Strength Spectrum: Translates raw linkage status + positive/adverse balance into a clear 0-100 Strength Assessment
+function buildPromiseStrength(overall, ascEval, priEval, bracketedEval, subLordCheck) {
+  const posHits = (ascEval.posCount || 0) + (priEval.posCount || 0);
+  const negHits = (ascEval.negCount || 0) + (priEval.negCount || 0);
+  const ratio = posHits / Math.max(1, posHits + negHits);
+
+  let score = 20;
+  if (overall === 'DIRECT') score = Math.min(100, Math.round(84 + ratio * 16));
+  else if (overall === 'INDIRECT') score = Math.min(92, Math.round(74 + ratio * 16));
+  else if (overall === 'OBSTRUCTED') {
+    if (ascEval.pass && priEval.pass) {
+      // Distinguish "Promised with Minor Friction/Delay" (high pos ratio) from "Heavy Hurdles"
+      score = Math.round(48 + ratio * 30);
+    } else {
+      score = Math.round(35 + ratio * 22);
+    }
+  } else if (overall === 'WEAK_PROMISE') score = Math.round(42 + ratio * 16);
+  else if (overall === 'CONTRADICTORY_NODE') score = Math.round(34 + ratio * 18);
+  else if (overall === 'FAIL') score = Math.round(14 + ratio * 16);
+  else if (overall === 'DENIED') score = Math.max(0, Math.round(ratio * 14));
+
+  if (bracketedEval.some((b) => b.denied)) score = Math.max(10, score - 12);
+  if (bracketedEval.length > 0 && bracketedEval.every((b) => b.pass)) score = Math.min(100, score + 4);
+
+  let tier = 'WEAK';
+  let label = 'Weak / Unconfirmed';
+  let summary = 'Primary or Ascendant Sub-Sub Lord lacks direct/indirect commitment to the event cusps.';
+
+  if (overall === 'DENIED') {
+    tier = 'DENIED';
+    label = 'Denied (Adverse Commitment)';
+    summary = 'Both Ascendant and Primary cusp commit strictly to negating houses without positive support.';
+  } else if (score >= 75) {
+    tier = 'STRONG';
+    label = overall === 'OBSTRUCTED' ? 'Strong Promise (Minor Friction)' : 'Strong Clean Promise';
+    summary = `Strong natal promise (${posHits} positive vs ${negHits} adverse house links). Delivers reliably when Dasha & Transit agree.`;
+  } else if (score >= 55) {
+    tier = 'PROMISED_WITH_DELAY';
+    label = 'Promised (With Delay / Effort)';
+    summary = `Event is promised (${posHits} positive vs ${negHits} adverse links), with delays or extra effort before fulfillment.`;
+  } else if (score >= 35) {
+    tier = 'MIXED_EFFORT';
+    label = overall === 'CONTRADICTORY_NODE' ? 'Split Node (Dasha-Dependent)' : 'Mixed / Conditional Promise';
+    summary = `Mixed natal linkages (${posHits} positive vs ${negHits} adverse). Outcome depends heavily on running Dasha & Transit support.`;
+  }
+
+  return {
+    score,
+    tier,
+    label,
+    summary,
+    posHits,
+    negHits,
+    subLordCheck,
+  };
+}
+
+// Stage 1: Natal Promise Gate + Kalamsa Ch. 10 Dual-Cusp Denial + Bracketed Cusps + YTH Ch. 5 Virtual SSLs + Kalamsa p. 308 Sub-Lord Stability Check
 export function evaluateNatalPromise(chart, kc, ev, opts = {}) {
   const { useVirtualSSL = true } = opts;
   const ascSSL = chart.cusps[0].ssl;
   const priSSL = chart.cusps[ev.primary - 1].ssl;
   const ascEval = evalPlanetStrict(chart, kc, ascSSL, ev, { isPrimaryCuspSSL: true });
   const priEval = evalPlanetStrict(chart, kc, priSSL, ev, { isPrimaryCuspSSL: true });
+
+  // Kalamsa Ch. 14 p. 308 Step 2: Check Primary & Ascendant Sub Lord (SL) for stability on unrectified birth times!
+  const ascSL = chart.cusps[0].sl;
+  const priSL = chart.cusps[ev.primary - 1].sl;
+  const ascSubEval = evalPlanetStrict(chart, kc, ascSL, ev, { isPrimaryCuspSSL: true });
+  const priSubEval = evalPlanetStrict(chart, kc, priSL, ev, { isPrimaryCuspSSL: true });
+  const subOverall = (priSubEval.denied && !ascSubEval.pass)
+    ? 'DENIED'
+    : (priSubEval.pass && ascSubEval.pass)
+      ? priSubEval.status
+      : (priSubEval.pass || ascSubEval.pass)
+        ? 'OBSTRUCTED'
+        : priSubEval.status;
 
   const ascVirtual = (kc.getVirtualSSLs ? kc.getVirtualSSLs(1) : [])
     .filter((p) => p !== ascSSL)
@@ -220,6 +306,18 @@ export function evaluateNatalPromise(chart, kc, ev, opts = {}) {
     overall = 'OBSTRUCTED';
   }
 
+  const subLordCheck = {
+    ascSL,
+    priSL,
+    ascSubStatus: ascSubEval.status,
+    priSubStatus: priSubEval.status,
+    subOverall,
+    agreesWithSSL: (overall === 'DENIED') === (subOverall === 'DENIED')
+      && (['DIRECT', 'INDIRECT', 'OBSTRUCTED', 'WEAK_PROMISE'].includes(overall) === ['DIRECT', 'INDIRECT', 'OBSTRUCTED', 'WEAK_PROMISE'].includes(subOverall)),
+  };
+
+  const strength = buildPromiseStrength(overall, ascEval, priEval, bracketedEval, subLordCheck);
+
   return {
     ascSSL,
     priSSL,
@@ -231,6 +329,8 @@ export function evaluateNatalPromise(chart, kc, ev, opts = {}) {
     bracketedEval,
     allBracketedPass,
     overall,
+    subLordCheck,
+    strength,
   };
 }
 
@@ -288,17 +388,19 @@ export function computeActiveRightNowThemes(chart, kc, activeDasha, opts = {}) {
     const pdE = evalPlanetStrict(chart, kc, activeDasha.PD, ev, { strictDashaEssential: true });
 
     if (adE.pass && pdE.pass && !mdE.denied) {
-      const weight = (pr.overall === 'DIRECT' ? 4 : pr.overall === 'INDIRECT' ? 3 : 2)
+      const weight = (pr.strength?.score || 50) / 15
         + (mdE.pass ? 3 : 0)
         + (adE.status === 'DIRECT' ? 2 : 1)
         + (pdE.status === 'DIRECT' ? 2 : 1);
       const item = {
         ev,
         promiseStatus: pr.overall,
+        strengthLabel: pr.strength?.label || pr.overall,
+        strengthScore: pr.strength?.score || 50,
         mdStatus: mdE.status,
         adStatus: adE.status,
         pdStatus: pdE.status,
-        score: weight,
+        score: Number(weight.toFixed(2)),
       };
       if (ev.inauspicious) cautions.push(item);
       else opportunities.push(item);

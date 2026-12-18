@@ -88,7 +88,7 @@ describe('Phase 1 + Mismatch-Patch Strict Book Rules', () => {
     // Case B (D3): Commitment itself hits ONLY adverse cusp 4 with zero 5/7/11 -> DENIED
     const deniedRes = evalIdentityStrict(c, kc, 'Ma', marEv);
     expect(deniedRes.status).toBe('DENIED');
-    expect(deniedRes.notes.some((n) => n.includes('D3 Linkage Denial'))).toBe(true);
+    expect(deniedRes.notes.some((n) => n.includes('Linkage Denial'))).toBe(true);
   });
 
   it('D4: Full L13 Relationship Depth includes SSL cross-links', () => {

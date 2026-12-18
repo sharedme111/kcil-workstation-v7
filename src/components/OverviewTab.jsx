@@ -41,7 +41,7 @@ export default function OverviewTab({
               <Sparkles className="w-4 h-4 text-indigo-500" /> What Is Active Right Now? ({liveNow.d.MD} – {liveNow.d.AD} – {liveNow.d.PD})
             </h2>
             <p className={`text-[11px] mt-0.5 ${mutedCls}`}>
-              Automatic reverse scan across all 115 Appendix B themes promised natally and activated by your running Mahadasha, Bhukti &amp; Antara.
+              Automatic reverse scan across all 125 S.P. Khullar topics promised natally and activated by your running Mahadasha, Bhukti &amp; Antara.
             </p>
           </div>
           <span className="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 font-bold">
@@ -67,7 +67,7 @@ export default function OverviewTab({
                   >
                     <div>
                       <div className="font-bold">H{item.ev.house}: {item.ev.name}</div>
-                      <div className={`text-[10px] ${mutedCls}`}>Promise:{item.promiseStatus} • AD:{item.adStatus} • PD:{item.pdStatus}</div>
+                      <div className={`text-[10px] ${mutedCls}`}>{item.strengthLabel} ({item.strengthScore}%) • AD:{item.adStatus} • PD:{item.pdStatus}</div>
                     </div>
                     <ArrowRight className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   </button>
@@ -93,7 +93,7 @@ export default function OverviewTab({
                   >
                     <div>
                       <div className="font-bold">H{item.ev.house}: {item.ev.name}</div>
-                      <div className={`text-[10px] ${mutedCls}`}>Promise:{item.promiseStatus} • AD:{item.adStatus} • PD:{item.pdStatus}</div>
+                      <div className={`text-[10px] ${mutedCls}`}>{item.strengthLabel} ({item.strengthScore}%) • AD:{item.adStatus} • PD:{item.pdStatus}</div>
                     </div>
                     <ArrowRight className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   </button>
@@ -118,7 +118,7 @@ export default function OverviewTab({
             <input
               value={smartQuery}
               onChange={(e) => setSmartQuery(e.target.value)}
-              placeholder="Search any of 115 topics: marriage, job, promotion, foreign, house, loan, child, transfer..."
+              placeholder="Search any of 125 topics: marriage, job, promotion, foreign, house, loan, child, transfer..."
               className={`w-full px-3 pr-8 py-2 rounded-xl border text-xs ${inputCls}`}
             />
             {smartQuery && (
@@ -218,11 +218,11 @@ export default function OverviewTab({
             )}
             <div className="grid grid-cols-2 gap-1.5 text-[11px]">
               {[
-                ['G1: Asc → 1/7/10', btrIntegrity.g1, 'At least 2 of Ascendant’s co-rulers (RL/StL/SL/SSL) must link to self/marriage/career (1, 7, or 10).'],
-                ['G2: Asc SSL ↔ Mo StL', btrIntegrity.g2, 'Ascendant SSL must be related to Birth Moon Star Lord (same planet, Star/Sub/SSL cross, or same Star).'],
-                ['G3: SS-Arc Gender', btrIntegrity.g3, 'Birth gender matches Odd/Even Ascendant sign and first/second 50% half of the Sub-Sub arc.'],
-                ['G4: Moon → 1/7/10', btrIntegrity.g4, 'At least 2 of Moon’s co-rulers (RL/StL/SL/SSL) link to houses 1, 7, or 10.'],
-                ['G5: Prana → 1/7/10', btrIntegrity.g5, 'Birth Prana Dasha lord links to at least two of houses 1, 7, and 10.'],
+                ['Gate 1: Asc → 1/7/10', btrIntegrity.g1, 'Ascendant co-rulers link to 1/7/10 and Asc SSL connects to House 10 (Key to Learn L13).'],
+                ['Gate 2: Asc SSL ↔ Moon Star', btrIntegrity.g2, 'Ascendant SSL (or 1st Bhava Virtual SSL) relates to Birth Moon Star Lord.'],
+                ['Gate 3: Gender (SS-Arc)', btrIntegrity.g3, 'Birth gender matches Odd/Even Ascendant sign & 50% SS-Arc half (or all-same-gender SSL exception).'],
+                ['Gate 4: Moon & Sun → 1/7/10', btrIntegrity.g4, 'Moon & Sun co-rulers link to houses 1, 7, or 10 (Your True Horoscope Ch. 5).'],
+                ['Gate 5: Birth Prana → 1/7/10', btrIntegrity.g5, 'Birth Prana Dasha lord links to at least two of houses 1, 7, and 10 (or appears directly in them).'],
                 ['SSL² Gender Note', btrIntegrity.g3SSL2, 'Supporting check: sign gender of the SSL of the Ascendant SSL.'],
               ].map(([lbl, ok, tip]) => (
                 <div key={lbl} title={tip} className={`px-2 py-1.5 rounded-lg border flex items-center justify-between cursor-help ${subCardCls}`}>

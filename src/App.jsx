@@ -282,7 +282,7 @@ export default function App() {
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.7 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.8 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
@@ -301,7 +301,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.7
+                S.P. Khullar KCIL Workstation v7.8
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>
@@ -379,7 +379,7 @@ export default function App() {
       <section className="hidden print:block p-6 text-black bg-white space-y-4 text-xs">
         <div className="border-b-2 border-slate-900 pb-2 flex justify-between items-baseline">
           <div>
-            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.7)</h1>
+            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.8)</h1>
             <p className="text-[11px]">Engine: {chart.engine} • Ayanamsa: {chart.ayanDMS} ({ayanMode}) • Dasha Year: {dashaYearDays}d</p>
           </div>
           <div className="text-right font-mono text-[11px]">Generated: {todayStr}</div>
@@ -582,7 +582,7 @@ export default function App() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className={`font-bold ${mutedCls}`}>Dasha Year (D10)</span>
+                <span className={`font-bold ${mutedCls}`}>Dasha Year Length</span>
                 <select value={dashaYearDays} onChange={(e) => setDashaYearDays(Number(e.target.value))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputCls}`}>
                   <option value={365.2422}>365.2422 d (Book Default)</option>
                   <option value={365.25}>365.25 d (KTAS Software)</option>
@@ -623,6 +623,7 @@ export default function App() {
             chart={chart}
             kc={kc}
             birth={birth}
+            btrIntegrity={btrIntegrity}
             todayStr={todayStr}
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}

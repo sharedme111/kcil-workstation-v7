@@ -79,6 +79,16 @@ export const STATUS_GUIDE = {
     meaning: 'Did not meet the required linkage, Essential SSL confirmation, or repetition rule for this event.',
     action: 'Skip this period/date and focus on PASS / DIRECT / INDIRECT matches.',
   },
+  CO_RULER_PASS: {
+    plain: 'Primary Co-Ruler Pass (YTH Ch. 5)',
+    meaning: 'Per Your True Horoscope Ch. 5 p. 255, this period lord co-rules the primary cusp (RL/StL/SL/SSL or Bhava occupant) and signifies supporting cusps without negation.',
+    action: 'Valid Bhukti/Antara period to deliver the event when transit agrees.',
+  },
+  SUPPORT: {
+    plain: 'Joint Supporting Contributor',
+    meaning: 'Contributes supporting cusps alongside a Primary-linked Bhukti lord without negating the event (Kalamsa Ch. 14 joint-period rule).',
+    action: 'Can trigger the event during strong transit alignment.',
+  },
   WEAK_PROMISE: {
     plain: 'Weak Promise (Node Precedence)',
     meaning: 'Rahu/Ketu as Cusp SSL promises the event as itself, while a represented planet conflicts (Key to Learn Lesson 9 p. 74: Node takes precedence as weak promise).',
