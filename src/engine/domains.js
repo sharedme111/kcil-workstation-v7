@@ -149,7 +149,7 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
   const infantMortalityRisk = tier.startsWith('SHORT') && jointCoRulerCount >= 2 && birthMarakaCount >= 2;
 
   // v7.9 BUG-02 Fix (YTH Ch. 6 p. 395 & Kalamsa Ch. 14 p. 354):
-  // Require C8 SSL to link both 8 & 12 across inv/com/end AND actively commit in com to {8, 12} or >=2 Maraka/Badhaka houses
+  // Require C8 SSL to actively link 8 & 12 in inv+com (not merely passive end) AND commit to {8, 12} or >=2 Maraka/Badhaka houses
   // (eliminates false positives on Jackie Kennedy natural lymphoma & surviving Bath Elder Twin, while passing Bath Younger, Senna & Trivandrum!)
   const c8A = kc.analysis[c8SSL];
   const ascA = kc.analysis[ascSSL];
@@ -158,6 +158,7 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
   const c8Com = new Set(c8A.com);
   const c8ComMarakaHits = lonSets.maraka.filter((h) => c8Com.has(h)).length;
   const c8CommitsFatal = c8Com.has(8) || c8Com.has(12) || c8ComMarakaHits >= 2;
+  // v7.9.1 V-01 Fix: Verify {8, 12} across full c8All chain while enforcing strict fatal commitment (passes Trivandrum Fig 14.6, Senna, Bath Younger; false on Jackie & Bath Elder!)
   const c8Links8and12 = c8All.has(8) && c8All.has(12) && c8CommitsFatal;
   const ascLinks8and12 = ascAll.has(8) && ascAll.has(12);
 

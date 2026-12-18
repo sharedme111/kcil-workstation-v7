@@ -11,7 +11,7 @@ export const QUICK_START_STEPS = [
   {
     step: 2,
     title: 'Check the Natal Promise',
-    short: 'Search any of the 115 life topics in plain English.',
+    short: 'Search any of the 125 life topics in plain English.',
     detail: 'Before asking "When?", KCIL always asks "Is it promised?" Green (DIRECT / INDIRECT) means yes; Amber (OBSTRUCTED) means with effort/delay; Red (DENIED) means blocked.',
   },
   {
@@ -125,7 +125,7 @@ export const STATUS_GUIDE = {
 export const GUIDE_CARDS = {
   overview: {
     headline: 'Your Starting Cockpit — See the Big Picture First',
-    whatItMeans: 'This dashboard checks whether the birth time is calibrated, shows what Dasha and Progressed Era are running today, and lets you search all 115 life topics in everyday words.',
+    whatItMeans: 'This dashboard checks whether the birth time is calibrated, shows what Dasha and Progressed Era are running today, and lets you search all 125 life topics in everyday words.',
     howToRead: [
       'Check the BTR Readiness Coach on the right first — aim for 4/5 or 5/5 gates before trusting exact calendar dates.',
       'Type any goal (like "marriage", "job", "house", or "foreign") in Smart Event Search to see its instant Natal Promise badge.',
@@ -183,8 +183,8 @@ export const GUIDE_CARDS = {
     keyTerms: ['Golden Rule 6 (1,3,5,9,11 vs 4,7,8,12)', 'Involvement → Commitment → End', 'RL – StL – SL – SSL (6 Levels)'],
   },
   'natal:matrix': {
-    headline: 'Complete 115-Event Appendix B Promise Scanner',
-    whatItMeans: 'Scans the entire chart at once across all 115 queries from S.P. Khullar’s Appendix B and Kalamsa chapters, showing which life areas are promised, delayed, or denied.',
+    headline: 'Complete 125-Event Appendix B Promise Scanner',
+    whatItMeans: 'Scans the entire chart at once across all 125 queries from S.P. Khullar’s Appendix B and Kalamsa chapters, showing which life areas are promised, delayed, or denied.',
     howToRead: [
       'Use the search box or House filter (H1–H12) to quickly zoom into Career, Marriage, Health, Finance, Travel, or Legal matters.',
       'Pri = Primary cusp, Sup = Supporting cusps, Brk = Bracketed cusps (D7), Adv = Derived Adverse cusps.',
@@ -215,18 +215,18 @@ export const GUIDE_CARDS = {
     headline: 'Strict Lesson 11 Transit Cascade, Excitation, Markesh & Zero Longevity',
     whatItMeans: 'Checks whether the sky on your chosen date actually triggers the event. KCIL requires Sign → Star → Sub → SSL agreement (AND-cascade) plus Sun/Moon locks and Jupiter/Saturn excitation.',
     howToRead: [
-      'Top 4 cards check fast triggers: Moon Star lock, Sun Sub lock, 3-Gate Zero Longevity (for fatal/critical dates), and Kalamsa Ch. 13 Nadi same-SSL-arc conjunctions.',
+      'Top 4 cards check fast triggers: Moon Star lock, Sun Sub lock, 4-Gate Zero Longevity (for fatal/critical dates), and Kalamsa Ch. 13 Nadi same-SSL-arc conjunctions.',
       'In the table, Jupiter excites auspicious events and Saturn excites inauspicious events — its Sign Gate (RL) MUST pass first, followed by Star, Sub, and SSL.',
       'Active Dasha lords (AD/PD/SD/PrD) should also show passing transits on the event day.',
     ],
-    keyTerms: ['Lesson 11 Transit Cascade (D5/G2)', 'Nadi Dispositor Conjunction', 'Markesh 4-Criteria', '3-Gate Zero-Longevity (App. A)'],
+    keyTerms: ['Lesson 11 Transit Cascade (D5/G2)', 'Nadi Dispositor Conjunction', 'Markesh 4-Criteria', '4-Gate Zero-Longevity (App. A)'],
   },
   'btr:gates': {
     headline: 'All 5 Mandatory Lesson 13 BTR Gates & Live 6-Level Ruling Planets',
     whatItMeans: 'Before trusting any exact prediction, verify that the birth time passes S.P. Khullar’s 5 built-in birth-time checks (Lesson 13). You can nudge birth time ±1s / ±10s in the top bar and watch the gates update live.',
     howToRead: [
       'Left panel: All 5 gates should ideally pass (or at least 4/5 with Gate 2 Asc SSL ↔ Moon StL and Gate 3 Gender Arc matching).',
-      'Right panel: Live 6-Level Ruling Planets (RPs) for the current moment, ranked strongest (SSSS) to weakest (RL), including D13 Indirect RPs, AM/PM Band, and Retrograde RP cautions.',
+      'Right panel: Live 6-Level Ruling Planets (RPs) for the current moment, ranked strongest (SSSS) to weakest (RL), including Indirect RPs and K.P. 1st-School Retrograde notes (ignored by Khullar).',
     ],
     keyTerms: ['5 Mandatory BTR Gates (D12)', 'Full Planet Relationship (D4)', 'Ruling Planets & Retrograde Caution (D13)'],
   },
@@ -355,7 +355,7 @@ export const KCIL_CONCEPTS = [
     tag: 'Catalog Transparency',
     simple: 'Every life event has Primary + Supporting houses (from Appendix B), plus Derived Adverse houses (which oppose it) and a Frequency tag (Rare, Moderate, or Common).',
     analogy: 'Winning a match (Primary + Supporting) vs scoring an own-goal (Adverse). Rare events like marriage need stronger permission than common ones like short trips.',
-    howAppUses: 'Used across all 115 Appendix B queries to keep promise checks honest and transparent.',
+    howAppUses: 'Used across all 125 Appendix B queries to keep promise checks honest and transparent.',
     example: 'Marriage: Primary 7, Supporting [5, 11], Derived Adverse [4, 6, 10, 12].',
   },
 
@@ -431,7 +431,7 @@ export const KCIL_CONCEPTS = [
     tag: 'Golden Rule 1',
     simple: 'No event can happen in life—no matter how good the Dasha or Transit looks—unless both the Ascendant SSL (you) and the Primary Cusp SSL (the event) allow it.',
     analogy: 'You cannot withdraw cash from an ATM if your bank account balance is zero, no matter how many times you swipe the card.',
-    howAppUses: 'Stage 1 of Exact Timing and the verdict badges on Smart Overview & All-115 Matrix.',
+    howAppUses: 'Stage 1 of Exact Timing and the verdict badges on Smart Overview & All-125 Matrix.',
     example: 'For Marriage, the app tests both the 1st Cusp SSL and 7th Cusp SSL against houses 7, 5, 11 vs 4, 6, 10, 12.',
   },
   {
@@ -588,7 +588,7 @@ export const KCIL_CONCEPTS = [
     tag: 'YTH Ch. 3 & 5',
     simple: 'The planets ruling the exact moment of judgment (Ascendant, Moon, Sun, Day Lord), ranked strongest (SSSS) to weakest (RL). Planets sitting in a direct RP’s Star/Sub/SSL also qualify indirectly; retrograde RPs are flagged with caution.',
     analogy: 'Like checking who is "on duty" at the control tower right now to help narrow down uncertain birth times or event windows.',
-    howAppUses: 'Live in Rectification (BTR) with a "Now" refresh button, YTH Ch. 3 AM/PM Band, Direct RPs, Indirect RPs, and Retrograde Cautions.',
+    howAppUses: 'Live in Rectification (BTR) with a "Now" refresh button, separate 6-level RP(Asc) & RP(Moon), Indirect RPs, and K.P. 1st-School Retrograde notes.',
     example: 'If Mercury is currently retrograde and appears as an RP, an amber Retrograde RP Caution warns you to double-check it.',
   },
   {
@@ -630,7 +630,7 @@ export const KCIL_CONCEPTS = [
     example: 'Violent signs in Kalamsa Ch. 6 are Aries, Taurus, Leo, Scorpio, Sagittarius, and Capricorn.',
   },
   {
-    term: '3-Gate Zero-Longevity (App. A)',
+    term: '4-Gate Zero-Longevity (App. A)',
     category: 'domains',
     tag: 'Key to Learn App. A',
     simple: 'Checks critical/fatal dates across 3 strict gates: (1) Event Moon Star ↔ Natal 8th SSL, (2) Event Ascendant co-ruled by natal Asc/8th rulers, and (3) Active MD/AD/PD lords linked to 1, 8, 2, 7, or Badhaka.',
@@ -705,7 +705,7 @@ export const KCIL_CONCEPTS = [
     term: 'What Is Active Right Now? (Reverse Scan)',
     category: 'timing',
     tag: 'Consultation View',
-    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 115 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
+    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 125 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
     analogy: 'Like opening a daily dashboard that highlights what is actually on your schedule this month instead of searching every page of a diary one by one.',
     howAppUses: 'Displayed right at the top of Smart Overview; click any Opportunity or Caution to jump directly into its 6-Stage Exact Date Finder.',
     example: 'Shows up to 6 active Opportunities and 6 active Cautions with their Promise, AD, and PD verdicts.',

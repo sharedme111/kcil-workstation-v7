@@ -8,7 +8,7 @@ import {
 } from '../src/ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from '../src/engine/interlinks.js';
 import { evaluateDiseaseDiagnostics, evaluateLongevityAndDeath } from '../src/engine/domains.js';
-import { evaluateBtrGates, evaluateGeneticalConnections } from '../src/engine/btr.js';
+import { evaluateGeneticalConnections } from '../src/engine/btr.js';
 import { castProgressedChart } from '../src/engine/progression.js';
 
 function makeSyntheticChart(planetSpec, cuspSpec, badhakaHouse = 11) {

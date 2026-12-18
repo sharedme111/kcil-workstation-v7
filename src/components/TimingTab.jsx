@@ -2,13 +2,13 @@ import React from 'react';
 import { ArrowUpRight, Calendar, Clock, Loader2 } from 'lucide-react';
 import { PLANET_NAMES } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
-import { parseDateTimeUTC } from '../ephemeris/swissWasm.js';
+import { buildEventCastBirth, parseDateTimeUTC } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { translatePromise } from '../data/guidance.js';
-import { computeDashaAt } from '../engine/dasha.js';
+import { computeDashaAt, evaluateDashaTriplet } from '../engine/dasha.js';
 import { evalPlanetStrict } from '../engine/promise.js';
 import { evalTransitPlanetL11 } from '../engine/transit.js';
-import { getDateRangePreset, getEventWindowRange, isValidTimeStr, normalizeTimeInput } from '../engine/uxHelpers.js';
+import { getDateRangePreset, getEventWindowRange, isValidDateStr, isValidTimeStr, normalizeDateInput, normalizeTimeInput } from '../engine/uxHelpers.js';
 import { ChainInspector, EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function TimingTab({
@@ -24,6 +24,8 @@ export default function TimingTab({
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
+  const targetDateValid = isValidDateStr(targetDate);
+  const safeTargetDate = targetDateValid ? targetDate : normalizeDateInput(todayStr, '2026-01-01');
   const targetTimeValid = isValidTimeStr(targetTime);
   const safeTargetTime = targetTimeValid ? targetTime : normalizeTimeInput(targetTime, '12:00:00');
 
@@ -347,7 +349,8 @@ export default function TimingTab({
             {!targetTimeValid && <span className="text-[11px] font-bold text-rose-500">Invalid time — use HH:MM:SS</span>}
           </div>
           {(() => {
-            const { utcMs } = parseDateTimeUTC(targetDate, safeTargetTime, birth.tzName, birth.tzOverride);
+            const evBirth = buildEventCastBirth(birth, safeTargetDate, safeTargetTime);
+            const { utcMs } = parseDateTimeUTC(evBirth.dob, evBirth.tob, evBirth.tzName, evBirth.tzOverride, Number(evBirth.lon));
             const d = computeDashaAt(chart.utcMs, chart.planets.Mo.deg, utcMs, dashaYearDays);
             const levels = [
               ['Mahadasha (MD)', d.MD, d.mdRange, d.MD === d.AD],
@@ -386,35 +389,40 @@ export default function TimingTab({
               <button type="button" onClick={() => setTargetDate(todayStr)} className={`px-2.5 py-1.5 rounded-xl border font-bold ${btnSoftCls}`}>Today</button>
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {blindEventIds.map((eid, idx) => {
-              const ev = APPENDIX_B_EVENTS.find((e) => e.id === eid) || APPENDIX_B_EVENTS[0];
-              const pri = evalPlanetStrict(chart, kc, chart.cusps[ev.primary - 1].ssl, ev, { isPrimaryCuspSSL: true });
-              const { utcMs } = parseDateTimeUTC(targetDate, '12:00:00', birth.tzName, birth.tzOverride);
-              const da = computeDashaAt(chart.utcMs, chart.planets.Mo.deg, utcMs, dashaYearDays);
-              const adE = evalPlanetStrict(chart, kc, da.AD, ev, { strictDashaEssential: true });
-              const pdE = evalPlanetStrict(chart, kc, da.PD, ev, { strictDashaEssential: true });
-              const tr = castChart({ ...birth, dob: targetDate, tob: '12:00:00' }, { ayanMode, rotateHouse: 1 });
-              const trE = evalTransitPlanetL11(chart, kc, tr, ev.inauspicious ? 'Sa' : 'Ju', ev);
-              const winner = pri.pass && adE.pass && pdE.pass && trE.gate3;
-              return (
-                <div key={idx} className={`p-3 rounded-xl border space-y-2 ${winner ? 'border-emerald-500 bg-emerald-500/10' : subCardCls}`}>
-                  <EventPicker
-                    value={eid}
-                    onChange={(nextId) => setBlindEventIds((arr) => arr.map((x, i) => (i === idx ? nextId : x)))}
-                    darkMode={darkMode}
-                    compact
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <span>Promise: <StatusBadge status={pri.status} dark={darkMode} /></span>
-                    <span>AD ({da.AD}): <StatusBadge status={adE.status} dark={darkMode} /></span>
-                    <span>PD ({da.PD}): <StatusBadge status={pdE.status} dark={darkMode} /></span>
-                    <span>L11 Tr: <StatusBadge status={trE.gate3 ? 'PASS' : 'FAIL'} dark={darkMode} /></span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          {(() => {
+            // v7.9.1 V-04 Fix: Hoist single DST/LMT-safe transit cast outside .map() and use shared evaluateDashaTriplet
+            const blindBirth = buildEventCastBirth(birth, safeTargetDate, '12:00:00');
+            const { utcMs } = parseDateTimeUTC(blindBirth.dob, blindBirth.tob, blindBirth.tzName, blindBirth.tzOverride, Number(blindBirth.lon));
+            const da = computeDashaAt(chart.utcMs, chart.planets.Mo.deg, utcMs, dashaYearDays);
+            const tr = castChart(blindBirth, { ayanMode, rotateHouse: 1 });
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {blindEventIds.map((eid, idx) => {
+                  const ev = APPENDIX_B_EVENTS.find((e) => e.id === eid) || APPENDIX_B_EVENTS[0];
+                  const pri = evalPlanetStrict(chart, kc, chart.cusps[ev.primary - 1].ssl, ev, { isPrimaryCuspSSL: true });
+                  const tri = evaluateDashaTriplet(chart, kc, da.MD, da.AD, da.PD, ev);
+                  const trE = evalTransitPlanetL11(chart, kc, tr, ev.inauspicious ? 'Sa' : 'Ju', ev);
+                  const winner = pri.pass && tri.seqPass && trE.gate3;
+                  return (
+                    <div key={idx} className={`p-3 rounded-xl border space-y-2 ${winner ? 'border-emerald-500 bg-emerald-500/10' : subCardCls}`}>
+                      <EventPicker
+                        value={eid}
+                        onChange={(nextId) => setBlindEventIds((arr) => arr.map((x, i) => (i === idx ? nextId : x)))}
+                        darkMode={darkMode}
+                        compact
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <span>Promise: <StatusBadge status={pri.status} dark={darkMode} /></span>
+                        <span>AD ({da.AD}): <StatusBadge status={tri.aStatus} dark={darkMode} /></span>
+                        <span>PD ({da.PD}): <StatusBadge status={tri.pStatus} dark={darkMode} /></span>
+                        <span>L11 Tr: <StatusBadge status={trE.gate3 ? 'PASS' : 'FAIL'} dark={darkMode} /></span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

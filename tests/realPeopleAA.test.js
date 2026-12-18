@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { castChart } from '../src/ephemeris/cusps.js';
-import { initSwissEph, isSwissEphReady, parseDateTimeUTC } from '../src/ephemeris/swissWasm.js';
+import { initSwissEph, isSwissEphReady } from '../src/ephemeris/swissWasm.js';
 import { analyzeKhullarChart } from '../src/engine/interlinks.js';
 import { evaluateNatalPromise } from '../src/engine/promise.js';
-import { computeDashaAt, evaluateMarkeshCriteria } from '../src/engine/dasha.js';
+import { evaluateMarkeshCriteria } from '../src/engine/dasha.js';
 import { evaluateTransitDay, evaluateZeroLongevity } from '../src/engine/transit.js';
 import { evaluateDiseaseDiagnostics, evaluateLongevityAndDeath } from '../src/engine/domains.js';
 import { evaluateBtrGates } from '../src/engine/btr.js';

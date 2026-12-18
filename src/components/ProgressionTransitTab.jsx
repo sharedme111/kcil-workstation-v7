@@ -6,7 +6,7 @@ import { evalPlanetStrict } from '../engine/promise.js';
 import { evaluateMarkeshCriteria } from '../engine/dasha.js';
 import { buildMacroEraMap, castProgressedChart } from '../engine/progression.js';
 import { evaluateTransitDay } from '../engine/transit.js';
-import { isValidTimeStr, normalizeTimeInput } from '../engine/uxHelpers.js';
+import { isValidDateStr, isValidTimeStr, normalizeDateInput, normalizeTimeInput } from '../engine/uxHelpers.js';
 import { EventPicker, GuideBanner, InfoTip, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function ProgressionTransitTab({
@@ -16,22 +16,23 @@ export default function ProgressionTransitTab({
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
+  const dateValid = isValidDateStr(targetDate);
+  const safeDate = dateValid ? targetDate : normalizeDateInput(todayStr, '2026-01-01');
   const timeValid = isValidTimeStr(targetTime);
   const safeTime = timeValid ? targetTime : normalizeTimeInput(targetTime, '12:00:00');
 
-  // v7.7 Stage 2: Dedicated Progression Year Length toggle (365.25 matches YTH Ch. 5-6 True Astrology v4.3 to <1"!)
   // v7.9 BUG-09 Fix: Default Progression Year to 365.25d (True Astrology v4.3 parity: <1" error on YTH Ch. 5-6 charts!)
   const [progYearDays, setProgYearDays] = useState(KTAS_DASHA_YEAR_DAYS);
   const progData = useMemo(
-    () => castProgressedChart(chart, birth, targetDate, safeTime, selectedEvent.primary, progYearDays),
-    [chart, birth, targetDate, safeTime, selectedEvent.primary, progYearDays]
+    () => castProgressedChart(chart, birth, safeDate, safeTime, selectedEvent.primary, progYearDays),
+    [chart, birth, safeDate, safeTime, selectedEvent.primary, progYearDays]
   );
 
   const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10, kc), [chart, kc]);
 
   const trData = useMemo(
-    () => evaluateTransitDay(chart, kc, birth, targetDate, safeTime, selectedEvent, { ayanMode, dashaYearDays }),
-    [chart, kc, birth, targetDate, safeTime, selectedEvent, ayanMode, dashaYearDays]
+    () => evaluateTransitDay(chart, kc, birth, safeDate, safeTime, selectedEvent, { ayanMode, dashaYearDays }),
+    [chart, kc, birth, safeDate, safeTime, selectedEvent, ayanMode, dashaYearDays]
   );
 
   const deathEvent = useMemo(

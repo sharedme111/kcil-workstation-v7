@@ -252,8 +252,9 @@ export default function BtrTab({
                 </thead>
                 <tbody>
                   {displayedCalibRows.map((r) => (
-                    <tr key={r.tob} className={`border-b ${r.isBestFit ? 'bg-emerald-500/10' : ''} ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                    <tr key={`${r.dob || birth.dob}-${r.tob}`} className={`border-b ${r.isBestFit ? 'bg-emerald-500/10' : ''} ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
                       <td className="py-1 font-bold">
+                        {r.dob && r.dob !== birth.dob && <span className="mr-1 text-[10px] text-amber-500">{r.dob}</span>}
                         {r.tob}
                         {r.isBestFit && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-sans">BEST</span>}
                       </td>

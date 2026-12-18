@@ -511,10 +511,12 @@ export function SavedChartsDrawer({ show, onClose, savedCharts, currentBirth, on
             type="button"
             onClick={() => {
               const blob = new Blob([JSON.stringify(savedCharts, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
               const a = document.createElement('a');
-              a.href = URL.createObjectURL(blob);
+              a.href = url;
               a.download = 'khullar_kcil_charts.json';
               a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}
             className={`px-3 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}
           >

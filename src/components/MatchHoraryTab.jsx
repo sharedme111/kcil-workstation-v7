@@ -6,7 +6,7 @@ import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { explainHoraryVerdict, explainMatchSummary } from '../data/guidance.js';
 import { analyzeKhullarChart } from '../engine/interlinks.js';
 import { HORARY_2193, castHoraryChart, compareTwins, evaluateSevenStepMatch } from '../engine/horaryMatch.js';
-import { clampHoraryNumber, isValidTimeStr, normalizeTimeInput } from '../engine/uxHelpers.js';
+import { clampHoraryNumber, isValidDateStr, isValidTimeStr, normalizeDateInput, normalizeTimeInput } from '../engine/uxHelpers.js';
 import { EventPicker, GuideBanner, StatusBadge, getThemeTokens } from './ui.jsx';
 
 export default function MatchHoraryTab({
@@ -21,10 +21,15 @@ export default function MatchHoraryTab({
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [editPartnerOpen, setEditPartnerOpen] = useState(false);
   const horLoc = judgmentLoc || birth;
+  const partnerDobValid = isValidDateStr(partnerBirth.dob);
   const partnerTobValid = isValidTimeStr(partnerBirth.tob);
   const safePartnerBirth = useMemo(
-    () => (partnerTobValid ? partnerBirth : { ...partnerBirth, tob: normalizeTimeInput(partnerBirth.tob, '12:00:00') }),
-    [partnerBirth, partnerTobValid]
+    () => ({
+      ...partnerBirth,
+      dob: partnerDobValid ? partnerBirth.dob : normalizeDateInput(partnerBirth.dob, '1990-01-01'),
+      tob: partnerTobValid ? partnerBirth.tob : normalizeTimeInput(partnerBirth.tob, '12:00:00'),
+    }),
+    [partnerBirth, partnerDobValid, partnerTobValid]
   );
 
   const partnerChart = useMemo(() => castChart(safePartnerBirth, { ayanMode, rotateHouse: 1 }), [safePartnerBirth, ayanMode]);
@@ -124,10 +129,13 @@ export default function MatchHoraryTab({
               <input type="number" step="0.5" placeholder="UTC±h" value={partnerBirth.tzOverride ?? ''} onChange={(e) => setPartnerBirth({ ...partnerBirth, tzOverride: e.target.value })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border font-mono ${inputCls}`} title="Manual UTC Offset (hrs)" />
             </div>
             <select
-              value={TIMEZONE_PRESETS.some((t) => t.tz === partnerBirth.tzName) ? partnerBirth.tzName : 'Asia/Kolkata'}
+              value={partnerBirth.tzName || 'Asia/Kolkata'}
               onChange={(e) => setPartnerBirth({ ...partnerBirth, tzName: e.target.value, tzOverride: '' })}
               className={`w-full px-2 py-1 rounded-lg border text-[11px] ${inputCls}`}
             >
+              {partnerBirth.tzName && !TIMEZONE_PRESETS.some((t) => t.tz === partnerBirth.tzName) && (
+                <option value={partnerBirth.tzName}>{partnerBirth.tzName} (Custom)</option>
+              )}
               {TIMEZONE_PRESETS.map((t) => <option key={t.tz} value={t.tz}>{t.label}</option>)}
             </select>
           </label>
@@ -254,13 +262,18 @@ export default function MatchHoraryTab({
               <div className="inline-flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-indigo-500" />
                 <select
-                  value={horLoc.place || ''}
+                  value={CITY_PRESETS.some((c) => c.name === horLoc.place) ? horLoc.place : '__BIRTH__'}
                   onChange={(e) => {
+                    if (e.target.value === '__BIRTH__') {
+                      setJudgmentLoc({ place: birth.place, lat: birth.lat, lon: birth.lon, tzName: birth.tzName, tzOverride: birth.tzOverride });
+                      return;
+                    }
                     const preset = CITY_PRESETS.find((c) => c.name === e.target.value);
                     if (preset) setJudgmentLoc({ place: preset.name, lat: preset.lat, lon: preset.lon, tzName: preset.tzName, tzOverride: '' });
                   }}
                   className={`px-2 py-1.5 rounded-xl border ${inputCls}`}
                 >
+                  <option value="__BIRTH__">Match Client Birth Place ({birth.place})</option>
                   {CITY_PRESETS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                 </select>
               </div>

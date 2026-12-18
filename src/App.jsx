@@ -19,7 +19,7 @@ import { sweepDailyLagna, sweepStage5And6 } from './engine/transit.js';
 import { evaluateBtrGates, runMultiEventCalibrationSweep } from './engine/btr.js';
 import {
   countManualOverrides, createBlankBirthProfile, hasUnsavedChanges,
-  isValidTimeStr, normalizeTimeInput, upsertSavedChart,
+  isValidDateStr, isValidTimeStr, normalizeDateInput, normalizeTimeInput, upsertSavedChart,
 } from './engine/uxHelpers.js';
 import {
   GlossaryModal, ManualOverrideDrawer, SavedChartsDrawer, getThemeTokens,
@@ -47,8 +47,12 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY_THEME) === 'dark'; } catch { return false; }
   });
+  // v7.9.1 V-03 Fix: Sync Tailwind darkMode: 'class' on <html> so all dark:* utilities render properly
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY_THEME, darkMode ? 'dark' : 'light'); } catch { /* noop */ }
+    try {
+      localStorage.setItem(STORAGE_KEY_THEME, darkMode ? 'dark' : 'light');
+      document.documentElement.classList.toggle('dark', darkMode);
+    } catch { /* noop */ }
   }, [darkMode]);
 
   const [swissLoaded, setSwissLoaded] = useState(() => isSwissEphReady());
@@ -61,6 +65,7 @@ export default function App() {
   }, []);
 
   const [birth, setBirth] = useState(BOOK_REFERENCE_CHARTS[0].data);
+  const [originalDob, setOriginalDob] = useState(BOOK_REFERENCE_CHARTS[0].data.dob);
   const [originalTob, setOriginalTob] = useState(BOOK_REFERENCE_CHARTS[0].data.tob);
   const [judgmentLoc, setJudgmentLoc] = useState(() => initialPrefs.judgmentLoc || {
     place: CITY_PRESETS[1].name, lat: CITY_PRESETS[1].lat, lon: CITY_PRESETS[1].lon, tzName: CITY_PRESETS[1].tzName, tzOverride: '',
@@ -147,15 +152,16 @@ export default function App() {
     setFinderLagnaRows([]);
     setFinderScanMeta(null);
     setFinderSelectedWinId(null);
-  }, [birth.dob, birth.tob, birth.lat, birth.lon, selectedEventId, finderStart, finderEnd, ayanMode, dashaYearDays, rotateHouse]);
+  }, [birth.dob, birth.tob, birth.lat, birth.lon, birth.tzName, birth.tzOverride, selectedEventId, finderStart, finderEnd, ayanMode, dashaYearDays, rotateHouse]);
 
   // Clear stale BTR calibration table when switching charts
   useEffect(() => {
     setCalibRows([]);
-  }, [birth.dob, birth.lat, birth.lon, birth.gender]);
+  }, [birth.dob, birth.lat, birth.lon, birth.tzName, birth.tzOverride, birth.gender]);
 
   const loadBirthProfile = useCallback((profileData, label) => {
     setBirth(profileData);
+    setOriginalDob(profileData.dob);
     setOriginalTob(profileData.tob);
     setRotateHouse(1);
     if (label) notify(`Loaded ${label}`);
@@ -164,16 +170,22 @@ export default function App() {
   const handleNewChart = useCallback(() => {
     const fresh = createBlankBirthProfile(CITY_PRESETS[1]);
     setBirth(fresh);
+    setOriginalDob(fresh.dob);
     setOriginalTob(fresh.tob);
     setRotateHouse(1);
     setEditBirthOpen(true);
     notify('Created new blank chart (0 stored events). Enter birth details below.');
   }, [notify]);
 
+  const birthDobValid = useMemo(() => isValidDateStr(birth.dob), [birth.dob]);
   const birthTobValid = useMemo(() => isValidTimeStr(birth.tob), [birth.tob]);
   const safeBirthForCast = useMemo(
-    () => (birthTobValid ? birth : { ...birth, tob: normalizeTimeInput(birth.tob, originalTob || '12:00:00') }),
-    [birth, birthTobValid, originalTob]
+    () => ({
+      ...birth,
+      dob: birthDobValid ? birth.dob : normalizeDateInput(birth.dob, originalDob || '2000-01-01'),
+      tob: birthTobValid ? birth.tob : normalizeTimeInput(birth.tob, originalTob || '12:00:00'),
+    }),
+    [birth, birthDobValid, birthTobValid, originalDob, originalTob]
   );
   const unsavedDirty = useMemo(() => hasUnsavedChanges(savedCharts, birth), [savedCharts, birth]);
 
@@ -187,15 +199,15 @@ export default function App() {
   const kc = useMemo(() => analyzeKhullarChart(chart), [chart]);
   const natalPromise = useMemo(() => evaluateNatalPromise(chart, kc, selectedEvent), [chart, kc, selectedEvent]);
   const btrIntegrity = useMemo(
-    () => evaluateBtrGates(chart, kc, birth.gender, birth.tob, dashaYearDays),
-    [chart, kc, birth.gender, birth.tob, dashaYearDays]
+    () => evaluateBtrGates(chart, kc, safeBirthForCast.gender, safeBirthForCast.tob, dashaYearDays),
+    [chart, kc, safeBirthForCast.gender, safeBirthForCast.tob, dashaYearDays]
   );
 
   const liveNow = useMemo(() => {
     const d = computeDashaAt(chart.utcMs, chart.planets.Mo.deg, Date.now(), dashaYearDays);
-    const pr = castProgressedChart(chart, birth, todayStr, '12:00:00', selectedEvent.primary, dashaYearDays);
+    const pr = castProgressedChart(chart, safeBirthForCast, todayStr, '12:00:00', selectedEvent.primary, dashaYearDays);
     return { d, pr };
-  }, [chart, birth, todayStr, selectedEvent.primary, dashaYearDays]);
+  }, [chart, safeBirthForCast, todayStr, selectedEvent.primary, dashaYearDays]);
 
   const stage2Eras = useMemo(
     () => evaluateStage2ErasInRange(chart, kc, finderStart, finderEnd, selectedEvent, dashaYearDays),
@@ -211,8 +223,8 @@ export default function App() {
     [finderWindows, finderSelectedWinId]
   );
   const stage4Data = useMemo(
-    () => evaluateProgressedLock(chart, kc, birth, activeWin, selectedEvent, dashaYearDays),
-    [chart, kc, birth, activeWin, selectedEvent, dashaYearDays]
+    () => evaluateProgressedLock(chart, kc, safeBirthForCast, activeWin, selectedEvent, dashaYearDays),
+    [chart, kc, safeBirthForCast, activeWin, selectedEvent, dashaYearDays]
   );
 
   const handleRunStage5And6 = useCallback((win) => {
@@ -239,9 +251,9 @@ export default function App() {
   const handleSelectStage5Day = useCallback((dateStr) => {
     if (!dateStr) return;
     setFinderSelectedDay(dateStr);
-    const lagnaHits = sweepDailyLagna(chart, kc, birth, dateStr, selectedEvent, { ayanMode, dashaYearDays });
+    const lagnaHits = sweepDailyLagna(chart, kc, safeBirthForCast, dateStr, selectedEvent, { ayanMode, dashaYearDays });
     setFinderLagnaRows(lagnaHits);
-  }, [chart, kc, birth, selectedEvent, ayanMode, dashaYearDays]);
+  }, [chart, kc, safeBirthForCast, selectedEvent, ayanMode, dashaYearDays]);
 
   // Seamless jump from any date/slot straight into Progression & Transit Inspector
   const handleInspectDate = useCallback((dateStr, timeStr = '12:00:00', sub = 'transit') => {
@@ -272,9 +284,10 @@ export default function App() {
   }, [safeBirthForCast, ayanMode, dashaYearDays, isSweepingBtr, notify]);
 
   const handleSaveChart = () => {
-    const normalized = birthTobValid ? birth : { ...birth, tob: normalizeTimeInput(birth.tob, originalTob || '12:00:00') };
+    const normalized = safeBirthForCast;
     const { next, entry, updated } = upsertSavedChart(savedCharts, normalized);
     setBirth(entry.data);
+    setOriginalDob(entry.data.dob);
     setOriginalTob(entry.data.tob);
     setSavedCharts(next);
     try { localStorage.setItem(STORAGE_KEY_CHARTS, JSON.stringify(next)); } catch { /* noop */ }
@@ -282,13 +295,13 @@ export default function App() {
   };
 
   const handleCopySummary = () => {
-    const txt = `S.P. Khullar KCIL v7.9 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
+    const txt = `S.P. Khullar KCIL v7.9.1 | ${birth.name} (${birth.dob} ${birth.tob} ${birth.place})\nEngine: ${chart.engine} | Ayanamsa: ${chart.ayanDMS}\nAsc: ${toSignDMS(chart.cusps[0].deg)} (${chart.cusps[0].rl}-${chart.cusps[0].stl}-${chart.cusps[0].sl}-${chart.cusps[0].ssl})\nEvent: ${selectedEvent.name} -> ${natalPromise.overall}\nBTR L13 Gates: ${btrIntegrity.score}/5`;
     navigator.clipboard?.writeText(txt);
     notify('KCIL summary copied to clipboard.');
   };
 
   const { bgCls, cardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
-  const tobModified = birth.tob !== originalTob;
+  const tobModified = birth.tob !== originalTob || birth.dob !== originalDob;
 
   return (
     <div className={`min-h-screen transition-colors ${bgCls} pb-12`}>
@@ -301,7 +314,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight">
-                S.P. Khullar KCIL Workstation v7.9
+                S.P. Khullar KCIL Workstation v7.9.1
               </h1>
               <p className={`text-[11px] flex flex-wrap items-center gap-1.5 ${mutedCls}`}>
                 <span>Strict Book Engine • <b>{chart.engine}</b></span>
@@ -379,7 +392,7 @@ export default function App() {
       <section className="hidden print:block p-6 text-black bg-white space-y-4 text-xs">
         <div className="border-b-2 border-slate-900 pb-2 flex justify-between items-baseline">
           <div>
-            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.9)</h1>
+            <h1 className="text-lg font-extrabold">S.P. Khullar KCIL Consultation Report (v7.9.1)</h1>
             <p className="text-[11px]">Engine: {chart.engine} • Ayanamsa: {chart.ayanDMS} ({ayanMode}) • Dasha Year: {dashaYearDays}d</p>
           </div>
           <div className="text-right font-mono text-[11px]">Generated: {todayStr}</div>
@@ -480,11 +493,11 @@ export default function App() {
               {tobModified && (
                 <button
                   type="button"
-                  onClick={() => { setBirth((b) => ({ ...b, tob: originalTob })); notify(`Restored birth time ${originalTob}`); }}
-                  title={`Restore original birth time (${originalTob})`}
+                  onClick={() => { setBirth((b) => ({ ...b, dob: originalDob, tob: originalTob })); notify(`Restored birth date/time ${originalDob} ${originalTob}`); }}
+                  title={`Restore original birth date & time (${originalDob} ${originalTob})`}
                   className="px-2 py-1 rounded-lg border border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-300 font-bold text-[11px] inline-flex items-center gap-1"
                 >
-                  <RotateCcw className="w-3 h-3" /> {originalTob}
+                  <RotateCcw className="w-3 h-3" /> {birth.dob !== originalDob ? `${originalDob} ` : ''}{originalTob}
                 </button>
               )}
               <button type="button" onClick={() => setEditBirthOpen((v) => !v)} className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 ${btnSoftCls}`}>
@@ -557,10 +570,13 @@ export default function App() {
                 <span className={`font-bold ${mutedCls}`}>Timezone &amp; Optional UTC Offset</span>
                 <div className="flex gap-1">
                   <select
-                    value={TIMEZONE_PRESETS.some((t) => t.tz === birth.tzName) ? birth.tzName : 'Asia/Kolkata'}
+                    value={birth.tzName || 'Asia/Kolkata'}
                     onChange={(e) => setBirth({ ...birth, tzName: e.target.value, tzOverride: '' })}
                     className={`w-2/3 px-2 py-1.5 rounded-lg border ${inputCls}`}
                   >
+                    {birth.tzName && !TIMEZONE_PRESETS.some((t) => t.tz === birth.tzName) && (
+                      <option value={birth.tzName}>{birth.tzName} (Custom)</option>
+                    )}
                     {TIMEZONE_PRESETS.map((t) => <option key={t.tz} value={t.tz}>{t.label}</option>)}
                   </select>
                   <input
@@ -644,7 +660,7 @@ export default function App() {
           <TimingTab
             chart={chart}
             kc={kc}
-            birth={birth}
+            birth={safeBirthForCast}
             btrIntegrity={btrIntegrity}
             todayStr={todayStr}
             ayanMode={ayanMode}
@@ -708,7 +724,7 @@ export default function App() {
           <ProgressionTransitTab
             chart={chart}
             kc={kc}
-            birth={birth}
+            birth={safeBirthForCast}
             todayStr={todayStr}
             ayanMode={ayanMode}
             dashaYearDays={dashaYearDays}
@@ -812,9 +828,14 @@ export default function App() {
           f.text().then((txt) => {
             const parsed = JSON.parse(txt);
             if (Array.isArray(parsed)) {
-              setSavedCharts(parsed);
-              localStorage.setItem(STORAGE_KEY_CHARTS, JSON.stringify(parsed));
-              notify(`Imported ${parsed.length} chart(s).`);
+              const valid = parsed.filter((x) => x?.data && isValidDateStr(x.data.dob) && isValidTimeStr(x.data.tob));
+              if (valid.length === 0) {
+                notify('No valid charts found in JSON file.');
+                return;
+              }
+              setSavedCharts(valid);
+              localStorage.setItem(STORAGE_KEY_CHARTS, JSON.stringify(valid));
+              notify(`Imported ${valid.length} valid chart(s).`);
             }
           }).catch(() => notify('Invalid JSON file.'));
         }}

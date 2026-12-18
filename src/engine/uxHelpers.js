@@ -59,6 +59,23 @@ export function groupEventsByHouse(events = APPENDIX_B_EVENTS) {
   return Array.from(map.values()).filter((g) => g.items.length > 0);
 }
 
+// v7.9.1 V-02 Fix: Strict YYYY-MM-DD validator preventing NaN crashes when a <input type="date"> is cleared
+export function isValidDateStr(str) {
+  if (typeof str !== 'string') return false;
+  const m = str.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (y < 1000 || y > 2999 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === mo && dt.getUTCDate() === d;
+}
+
+export function normalizeDateInput(str, fallback = '2000-01-01') {
+  return isValidDateStr(str) ? str.trim() : fallback;
+}
+
 // Strict HH:MM or HH:MM:SS validator (00:00:00 .. 23:59:59)
 export function isValidTimeStr(str) {
   if (typeof str !== 'string') return false;
@@ -135,11 +152,15 @@ export function hasUnsavedChanges(savedCharts = [], currentBirth) {
   return JSON.stringify(found.data) !== JSON.stringify(currentBirth);
 }
 
+// v7.9.1 V-10 Fix: Clamp Feb 29 to Feb 28 on non-leap target years
 export function getDateRangePreset(todayStr, yearsAhead = 3) {
-  const [y, m, d] = (todayStr || '2026-01-01').split('-').map(Number);
+  const safeStart = normalizeDateInput(todayStr, '2026-01-01');
+  const [y, m, d] = safeStart.split('-').map(Number);
   const start = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   const endY = y + Number(yearsAhead);
-  const end = `${endY}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const maxDay = new Date(Date.UTC(endY, m, 0)).getUTCDate();
+  const clampedD = Math.min(d, maxDay);
+  const end = `${endY}-${String(m).padStart(2, '0')}-${String(clampedD).padStart(2, '0')}`;
   return { start, end };
 }
 

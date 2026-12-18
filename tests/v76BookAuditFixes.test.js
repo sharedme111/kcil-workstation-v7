@@ -7,16 +7,16 @@ import { computePlacidusFromRAMC, initSwissEph } from '../src/ephemeris/swissWas
 import { APPENDIX_B_EVENTS } from '../src/data/appendixB.js';
 import { BODY_PART_BY_HOUSE, PLACE_OF_DEATH_BY_HOUSE, SERVICE_MATTER_SPECS } from '../src/data/domainTables.js';
 import { analyzeKhullarChart } from '../src/engine/interlinks.js';
-import { evalIdentityStrict, evalPlanetStrict, evaluateNatalPromise } from '../src/engine/promise.js';
+import { evalIdentityStrict, evalPlanetStrict } from '../src/engine/promise.js';
 import { evaluateMarkeshCriteria } from '../src/engine/dasha.js';
-import { evalTransitPlanetL11, evaluateNadiConjunctions, evaluateZeroLongevity } from '../src/engine/transit.js';
+import { evaluateNadiConjunctions, evaluateZeroLongevity } from '../src/engine/transit.js';
 import {
-  buildGoldenRule6Matrix, evaluateDiseaseDiagnostics, evaluateLongevityAndDeath, evaluateRaidRuleD15,
+  buildGoldenRule6Matrix, evaluateLongevityAndDeath, evaluateRaidRuleD15,
 } from '../src/engine/domains.js';
 import {
   computeLiveRulingPlanets, computeTattvaAtBirth, evaluateGenderGate, evaluateGeneticalConnections,
 } from '../src/engine/btr.js';
-import { compareTwins, evaluateHoraryChildGender, evaluateSevenStepMatch } from '../src/engine/horaryMatch.js';
+import { compareTwins, evaluateHoraryChildGender } from '../src/engine/horaryMatch.js';
 
 function makeSyntheticChart(planetSpec, cuspSpec, badhakaHouse = 11) {
   const planets = {};
