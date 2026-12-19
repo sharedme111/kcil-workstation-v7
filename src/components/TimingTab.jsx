@@ -5,11 +5,11 @@ import {
 } from 'lucide-react';
 import { CITY_PRESETS, PLANET_NAMES } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
-import { buildEventCastBirth, parseDateTimeUTC } from '../ephemeris/swissWasm.js';
+import { buildEventCastBirth, formatDateInTimezone, parseDateTimeUTC } from '../ephemeris/swissWasm.js';
 import { APPENDIX_B_EVENTS } from '../data/appendixB.js';
 import { translatePromise } from '../data/guidance.js';
 import { computeDashaAt, evalSubPeriodLord, evaluateDashaTriplet } from '../engine/dasha.js';
-import { evalPlanetStrict } from '../engine/promise.js';
+import { evaluateNatalPromise } from '../engine/promise.js';
 import { evalTransitPlanetL11 } from '../engine/transit.js';
 import {
   buildPlainTimingSummary, formatCheckpointLabel, formatFriendlyDate, formatFriendlyDateRange,
@@ -152,7 +152,7 @@ export default function TimingTab({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
               <div className="md:col-span-5 space-y-1">
                 <span className={`block font-bold ${mutedCls}`}>
-                  {simpleMode ? 'What Event Are You Asking About?' : 'Target Life Event (Search 126 Audited Topics)'}
+                  {simpleMode ? 'What Event Are You Asking About?' : 'Target Life Event (Search 133 Audited Topics)'}
                 </span>
                 <EventPicker
                   value={selectedEventId}
@@ -447,7 +447,7 @@ export default function TimingTab({
                     <div key={`${era.signIdx}-${idx}`} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${era.pass ? 'border-emerald-500/40 bg-emerald-500/5' : subCardCls}`}>
                       <div>
                         <div className="font-bold">{era.sign} Era (Sign Lord: {formatPlanetChain([era.rl])})</div>
-                        <div className={`text-[10px] font-mono ${mutedCls}`}>{era.startYear}–{era.endYear} • Age {era.startAge}–{era.endAge}y • StL:{era.stl} SSL:{era.ssl}</div>
+                        <div className={`text-[10px] font-mono ${mutedCls}`} title={era.snapshotDate ? `StL/SSL snapshot at ${era.snapshotDate} (Sign Lord governs full era)` : undefined}>{era.startYear}–{era.endYear} • Age {era.startAge}–{era.endAge}y • Entry StL:{era.stl} SSL:{era.ssl}</div>
                       </div>
                       <StatusBadge status={era.status} plainOnly={simpleMode} dark={darkMode} />
                     </div>
@@ -858,9 +858,11 @@ export default function TimingTab({
                     <div className="text-base font-extrabold">{PLANET_NAMES[lord]} {!simpleMode && `(${lord})`}</div>
                     <StatusBadge status={st} plainOnly={simpleMode} dark={darkMode} />
                     <div className="font-mono text-[10px] opacity-75">
-                      {simpleMode
-                        ? formatFriendlyDateRange(new Date(rng[0]).toISOString().slice(0, 10), new Date(rng[1]).toISOString().slice(0, 10))
-                        : `${new Date(rng[0]).toISOString().slice(0, 10)} → ${new Date(rng[1]).toISOString().slice(0, 10)}`}
+                      {(() => {
+                        const sDob = formatDateInTimezone(new Date(rng[0]), birth.tzName || 'Asia/Kolkata', birth.tzOverride ?? '', Number(birth.lon) || 0).dob;
+                        const eDob = formatDateInTimezone(new Date(rng[1]), birth.tzName || 'Asia/Kolkata', birth.tzOverride ?? '', Number(birth.lon) || 0).dob;
+                        return simpleMode ? formatFriendlyDateRange(sDob, eDob) : `${sDob} → ${eDob}`;
+                      })()}
                     </div>
                   </div>
                 ))}
@@ -888,10 +890,11 @@ export default function TimingTab({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {blindEventIds.map((eid, idx) => {
                   const ev = APPENDIX_B_EVENTS.find((e) => e.id === eid) || APPENDIX_B_EVENTS[0];
-                  const pri = evalPlanetStrict(chart, kc, chart.cusps[ev.primary - 1].ssl, ev, { isPrimaryCuspSSL: true });
+                  const prom = evaluateNatalPromise(chart, kc, ev);
+                  const promPass = ['DIRECT', 'INDIRECT', 'OBSTRUCTED', 'WEAK_PROMISE'].includes(prom.overall);
                   const tri = evaluateDashaTriplet(chart, kc, da.MD, da.AD, da.PD, ev);
                   const trE = evalTransitPlanetL11(chart, kc, tr, ev.inauspicious ? 'Sa' : 'Ju', ev);
-                  const winner = pri.pass && tri.seqPass && trE.gate3;
+                  const winner = promPass && tri.seqPass && trE.gate3;
                   return (
                     <div key={idx} className={`p-3 rounded-xl border space-y-2 ${winner ? 'border-emerald-500 bg-emerald-500/10' : subCardCls}`}>
                       <EventPicker
@@ -901,7 +904,7 @@ export default function TimingTab({
                         compact
                       />
                       <div className="flex flex-wrap gap-2">
-                        <span>Promise: <StatusBadge status={pri.status} dark={darkMode} /></span>
+                        <span>Promise: <StatusBadge status={prom.overall} dark={darkMode} /></span>
                         <span>AD ({da.AD}): <StatusBadge status={tri.aStatus} dark={darkMode} /></span>
                         <span>PD ({da.PD}): <StatusBadge status={tri.pStatus} dark={darkMode} /></span>
                         <span>L11 Tr: <StatusBadge status={trE.gate3 ? 'PASS' : 'FAIL'} dark={darkMode} /></span>

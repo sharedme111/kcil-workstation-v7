@@ -77,8 +77,8 @@ export function InfoTip({ label, tip, className = '' }) {
 }
 
 
-// Reusable Searchable & House-Grouped 115-Event Combobox (replaces unsearchable flat <select> everywhere!)
-export function EventPicker({ value, onChange, darkMode = false, compact = false, simpleMode = false, placeholder = 'Search 126 topics (e.g. marriage, job, house)...' }) {
+// Reusable Searchable & House-Grouped 133-Event Combobox (replaces unsearchable flat <select> everywhere!)
+export function EventPicker({ value, onChange, darkMode = false, compact = false, simpleMode = false, placeholder = 'Search 133 topics (e.g. marriage, job, house)...' }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const { cardCls, inputCls, mutedCls } = getThemeTokens(darkMode);

@@ -253,7 +253,7 @@ export default function NatalDomainsTab({
               <input
                 value={matrixQuery}
                 onChange={(e) => setMatrixQuery(e.target.value)}
-                placeholder="Search 126 queries..."
+                placeholder="Search 133 queries..."
                 className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}
               />
               <select value={matrixHouse} onChange={(e) => setMatrixHouse(e.target.value)} className={`px-2.5 py-1.5 rounded-lg border ${inputCls}`}>
@@ -365,8 +365,8 @@ export default function NatalDomainsTab({
                       <>
                         <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.bloodDiseaseFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Blood (5/11→6,8): {diseaseData.bloodDiseaseFlag ? 'FLAG' : 'Clear'}</span>
                         <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.cancerFlag ? 'border-rose-500 text-rose-600' : subCardCls}`}>Cancer Sig (Strict 6,8,12): {diseaseData.cancerFlag ? 'FLAG' : 'Clear'}</span>
-                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.organTransplantFlag ? 'border-amber-500 text-amber-600' : subCardCls}`}>Organ Transplant (9th→6/8/12): {diseaseData.organTransplantFlag ? 'FLAG' : 'Clear'}</span>
-                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.congenitalDefectFlag ? 'border-fuchsia-500 text-fuchsia-600' : subCardCls}`}>Congenital Defect (Asc→12): {diseaseData.congenitalDefectFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.organTransplantFlag ? 'border-amber-500 text-amber-600' : subCardCls}`}>Organ Removal (Asc→6,8,12 + 3/9): {diseaseData.organTransplantFlag ? 'FLAG' : 'Clear'}</span>
+                        <span className={`px-2 py-1 rounded-lg border font-bold ${diseaseData.congenitalDefectFlag ? 'border-fuchsia-500 text-fuchsia-600' : subCardCls}`}>Permanent Defect (6/12 SSL: StL→6/8/12, SL→1): {diseaseData.congenitalDefectFlag ? 'FLAG' : 'Clear'}</span>
                       </>
                     ) : (
                       <span className={`px-2 py-1 rounded-lg border ${subCardCls}`}>Severe Clinical Flags: Locked (Research Mode)</span>
@@ -391,8 +391,8 @@ export default function NatalDomainsTab({
                   </div>
                   <div className={`p-2.5 rounded-xl border space-y-1 text-[11px] ${subCardCls}`}>
                     <div className="font-bold">{raidData.label}</div>
-                    <div>Asc SSL ({raidData.ascCheck.planet}): [12→8: {raidData.ascCheck.row1 ? '✓' : '✗'}] • [1→12: {raidData.ascCheck.row2 ? '✓' : '✗'}]</div>
-                    <div>12th SSL ({raidData.c12Check.planet}): [12→8: {raidData.c12Check.row1 ? '✓' : '✗'}] • [1→12: {raidData.c12Check.row2 ? '✓' : '✗'}]</div>
+                    <div>Asc SSL ({raidData.ascCheck.planet}): [12→8: {raidData.ascCheck.row1 ? '✓' : '✗'}] • [1→12: {raidData.ascCheck.row2 ? '✓' : '✗'}] • [SSL fav 12: {raidData.ascCheck.endFav12 ? '✓' : '✗'}]</div>
+                    <div>12th SSL ({raidData.c12Check.planet}): [12→8: {raidData.c12Check.row1 ? '✓' : '✗'}] • [1→12: {raidData.c12Check.row2 ? '✓' : '✗'}] • [SSL fav 12: {raidData.c12Check.endFav12 ? '✓' : '✗'}]</div>
                     <div>10th SSL ({raidData.c10SSL}) Govt Agency Gate (Star→12): <b>{raidData.c10Star12 ? 'YES' : 'No'}</b></div>
                   </div>
                 </div>

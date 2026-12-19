@@ -51,8 +51,8 @@ export default function OverviewTab({
             </h2>
             <p className={`text-[11px] mt-0.5 ${mutedCls}`}>
               {simpleMode
-                ? 'Automatically checks all 126 life topics that your birth chart supports and that are active in your current planetary period. Click any item to see the clearest upcoming dates.'
-                : 'Automatic reverse scan across all 126 S.P. Khullar topics promised natally and activated by your running Mahadasha, Bhukti & Antara.'}
+                ? 'Automatically checks all 133 life topics that your birth chart supports and that are active in your current planetary period. Click any item to see the clearest upcoming dates.'
+                : 'Automatic reverse scan across all 133 S.P. Khullar topics promised natally and activated by your running Mahadasha, Bhukti & Antara.'}
             </p>
           </div>
           <span className="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-500 font-bold">
@@ -137,7 +137,7 @@ export default function OverviewTab({
           <div className="flex items-center justify-between flex-wrap gap-1">
             <h2 className="text-sm font-extrabold flex items-center gap-2">
               <Search className="w-4 h-4 text-indigo-500" />
-              {simpleMode ? 'Ask About Any Life Topic (126 Topics)' : `Smart Event Search (${APPENDIX_B_META.title})`}
+              {simpleMode ? 'Ask About Any Life Topic (133 Topics)' : `Smart Event Search (${APPENDIX_B_META.title})`}
             </h2>
             <span className={`text-[11px] ${mutedCls}`}>{smartQuery ? `${smartMatches.length} matches` : 'Popular life goals'}</span>
           </div>
@@ -146,7 +146,7 @@ export default function OverviewTab({
             <input
               value={smartQuery}
               onChange={(e) => setSmartQuery(e.target.value)}
-              placeholder="Search any of 126 topics: marriage, job, promotion, foreign, house, loan, child, transfer..."
+              placeholder="Search any of 133 topics: marriage, job, promotion, foreign, house, loan, child, transfer..."
               className={`w-full px-3 pr-8 py-2 rounded-xl border text-xs ${inputCls}`}
             />
             {smartQuery && (

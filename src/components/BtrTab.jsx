@@ -50,10 +50,10 @@ export default function BtrTab({
   const easyDobStars = useMemo(() => {
     const out = {};
     for (const [k, dobVal] of Object.entries(easyFacts.relativeDobs || {})) {
-      if (dobVal) out[k] = computeMoonStarFromDob(dobVal, ayanMode);
+      if (dobVal) out[k] = computeMoonStarFromDob(dobVal, ayanMode, birth);
     }
     return out;
-  }, [easyFacts.relativeDobs, ayanMode]);
+  }, [easyFacts.relativeDobs, ayanMode, birth]);
 
   const currentEasyEval = useMemo(() => {
     if (!chart || !kc) return { checks: [], passedCount: 0, totalCount: 0, genPassed: 0, genTotal: 0 };
@@ -61,8 +61,8 @@ export default function BtrTab({
     for (const [k, info] of Object.entries(easyDobStars)) {
       if (info) precomputedRelStars[k] = info.possibleStars;
     }
-    return evaluateEasyFactsOnChart(chart, kc, easyFacts, { ayanMode, precomputedRelStars });
-  }, [chart, kc, easyFacts, ayanMode, easyDobStars]);
+    return evaluateEasyFactsOnChart(chart, kc, easyFacts, { ayanMode, precomputedRelStars, tzCtx: birth });
+  }, [chart, kc, easyFacts, ayanMode, easyDobStars, birth]);
 
   const displayedEasyRows = useMemo(() => {
     if (easySortBest) return easyRows.slice(0, 24);
@@ -157,7 +157,7 @@ export default function BtrTab({
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <span className={`inline-flex items-center gap-1 font-bold ${mutedCls}`}><MapPin className="w-3 h-3 text-indigo-500" /> Judgment City:</span>
                 <select
-                  value={rpLoc.place || ''}
+                  value={CITY_PRESETS.some((c) => c.name === rpLoc.place) ? rpLoc.place : '__BIRTH__'}
                   onChange={(e) => {
                     if (e.target.value === '__BIRTH__') {
                       setJudgmentLoc({ place: birth.place, lat: birth.lat, lon: birth.lon, tzName: birth.tzName, tzOverride: birth.tzOverride });

@@ -11,7 +11,7 @@ export const QUICK_START_STEPS = [
   {
     step: 2,
     title: 'Check the Natal Promise',
-    short: 'Search any of the 126 life topics in plain English.',
+    short: 'Search any of the 133 life topics in plain English.',
     detail: 'Before asking "When?", KCIL always asks "Is it promised?" Green (DIRECT / INDIRECT) means yes; Amber (OBSTRUCTED) means with effort/delay; Red (DENIED) means blocked.',
   },
   {
@@ -125,7 +125,7 @@ export const STATUS_GUIDE = {
 export const GUIDE_CARDS = {
   overview: {
     headline: 'Your Starting Cockpit — See the Big Picture First',
-    whatItMeans: 'This dashboard checks whether the birth time is calibrated, shows what Dasha and Progressed Era are running today, and lets you search all 126 life topics in everyday words.',
+    whatItMeans: 'This dashboard checks whether the birth time is calibrated, shows what Dasha and Progressed Era are running today, and lets you search all 133 life topics in everyday words.',
     howToRead: [
       'Check the BTR Readiness Coach on the right first — aim for 4/5 or 5/5 gates before trusting exact calendar dates.',
       'Type any goal (like "marriage", "job", "house", or "foreign") in Smart Event Search to see its instant Natal Promise badge.',
@@ -137,7 +137,7 @@ export const GUIDE_CARDS = {
     headline: 'v8.0 6-Stage Exact Date & Time Funnel + Multi-Clock Convergence Ranker',
     whatItMeans: 'S.P. Khullar never predicts from one clock alone. v8.0 automatically scores every qualifying window across Stage 2 Progressed Era, Stage 3 Dasha, Stage 4 Recast Progressed Lock, Stage 5 Transit Pulse, and optional Lesson 14 Live Ruling Planets—then narrows into Sookshma (SD) day-bands and 1–2 minute bounded Event Lagna clock slots.',
     howToRead: [
-      'Top Bar Controls: Choose the Target Event (126 topics), Relative Perspective (Self H1, Father H9, Mother H4, Spouse H7, Child H5, Siblings H3/H11), Event City (for accurate transit/Lagna), and optional Live Ruling Planets confirmation.',
+      'Top Bar Controls: Choose the Target Event (133 topics), Relative Perspective (Self H1, Father H9, Mother H4, Spouse H7, Child H5, Siblings H3/H11), Event City (for accurate transit/Lagna), and optional Live Ruling Planets confirmation.',
       'Stage 1 Gate & Top 3 Bounded Windows: If Stage 1 is DENIED, timing is suppressed by default (per S.P. Khullar’s rule: never time an unpromised event). Otherwise, the Top 3 Convergence Windows rank your highest-probability date ranges automatically.',
       'Stages 4–6 (Right Panel): Click any window to inspect all 9 Sookshma (SD) day-bands (which separate two events inside the same Antara), full-window ranked Transit days (using 8th SSL locks for all death events), and 1–2 min contiguous Event Ascendant + Prana clock windows.',
     ],
@@ -183,8 +183,8 @@ export const GUIDE_CARDS = {
     keyTerms: ['Golden Rule 6 (1,3,5,9,11 vs 4,7,8,12)', 'Involvement → Commitment → End', 'RL – StL – SL – SSL (6 Levels)'],
   },
   'natal:matrix': {
-    headline: 'Complete 126-Event Appendix B Promise Scanner',
-    whatItMeans: 'Scans the entire chart at once across all 126 queries from S.P. Khullar’s Appendix B and Kalamsa chapters, showing which life areas are promised, delayed, or denied.',
+    headline: 'Complete 133-Event Appendix B Promise Scanner',
+    whatItMeans: 'Scans the entire chart at once across all 133 queries from S.P. Khullar’s Appendix B and Kalamsa chapters, showing which life areas are promised, delayed, or denied.',
     howToRead: [
       'Use the search box or House filter (H1–H12) to quickly zoom into Career, Marriage, Health, Finance, Travel, or Legal matters.',
       'Pri = Primary cusp, Sup = Supporting cusps, Brk = Bracketed cusps (D7), Adv = Derived Adverse cusps.',
@@ -366,7 +366,7 @@ export const KCIL_CONCEPTS = [
     tag: 'Catalog Transparency',
     simple: 'Every life event has Primary + Supporting houses (from Appendix B), plus Derived Adverse houses (which oppose it) and a Frequency tag (Rare, Moderate, or Common).',
     analogy: 'Winning a match (Primary + Supporting) vs scoring an own-goal (Adverse). Rare events like marriage need stronger permission than common ones like short trips.',
-    howAppUses: 'Used across all 126 Appendix B queries to keep promise checks honest and transparent.',
+    howAppUses: 'Used across all 133 Appendix B queries to keep promise checks honest and transparent.',
     example: 'Marriage: Primary 7, Supporting [5, 11], Derived Adverse [4, 6, 10, 12].',
   },
 
@@ -442,7 +442,7 @@ export const KCIL_CONCEPTS = [
     tag: 'Golden Rule 1',
     simple: 'No event can happen in life—no matter how good the Dasha or Transit looks—unless both the Ascendant SSL (you) and the Primary Cusp SSL (the event) allow it.',
     analogy: 'You cannot withdraw cash from an ATM if your bank account balance is zero, no matter how many times you swipe the card.',
-    howAppUses: 'Stage 1 of Exact Timing and the verdict badges on Smart Overview & All-126 Matrix.',
+    howAppUses: 'Stage 1 of Exact Timing and the verdict badges on Smart Overview & All-133 Matrix.',
     example: 'For Marriage, the app tests both the 1st Cusp SSL and 7th Cusp SSL against houses 7, 5, 11 vs 4, 6, 10, 12.',
   },
   {
@@ -707,10 +707,10 @@ export const KCIL_CONCEPTS = [
     term: '7-Step Matchmaking (D14)',
     category: 'domains',
     tag: 'Kalamsa Ch. 10',
-    simple: 'Matches two horoscopes through 7 strict KCIL checks: (1) All 4 RPs cross-link, (2) Both promise marriage, (3) Mutual 7th SSL link, (4) Divorce guard, (5) Progeny (5th for Male, 11th for Female!), (6) Partner longevity (p.328), (7) 5-Yr synchronized Dasha overlap.',
+    simple: 'Matches two horoscopes through 7 strict KCIL checks: (1) All Asc + Moon RPs cross-link, (2) Both promise marriage, (3) Mutual 7th SSL link, (4) Divorce guard, (5) Progeny (5th cusp on both partners), (6) Partner longevity (p.328), (7) 5-Yr synchronized Dasha overlap.',
     analogy: 'Checking not just "do they like each other?" but "do both charts support a lasting marriage, children, good health, and matching marriage timelines?"',
     howAppUses: 'Found in Match, Twins & Horary → 7-Step Matchmaking.',
-    example: 'If Partner B is Female, Step 5 automatically evaluates her 11th cusp instead of her 5th cusp.',
+    example: 'Per Kalamsa Ch. 10 p. 229, Step 5 evaluates the 5th cusp SSL in each partner’s horoscope.',
   },
   {
     term: 'Side-by-Side Twins (YTH Ch. 6)',
@@ -734,7 +734,7 @@ export const KCIL_CONCEPTS = [
     term: 'What Is Active Right Now? (Reverse Scan)',
     category: 'timing',
     tag: 'Consultation View',
-    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 126 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
+    simple: 'Instead of guessing which event to search, this reverse scan checks your currently running MD–AD–PD across all 133 Appendix B topics and lists the top promised Opportunities and Cautions active today.',
     analogy: 'Like opening a daily dashboard that highlights what is actually on your schedule this month instead of searching every page of a diary one by one.',
     howAppUses: 'Displayed right at the top of Smart Overview; click any Opportunity or Caution to jump directly into its 6-Stage Exact Date Finder.',
     example: 'Shows up to 6 active Opportunities and 6 active Cautions with their Promise, AD, and PD verdicts.',

@@ -13,6 +13,7 @@ export default function ProgressionTransitTab({
   chart, kc, birth, todayStr, ayanMode, dashaYearDays,
   selectedEventId, setSelectedEventId, selectedEvent, progSub, setProgSub,
   targetDate, setTargetDate, targetTime, setTargetTime,
+  targetEventLoc = null, setTargetEventLoc = null,
   guideMode, onOpenLearn, darkMode,
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls } = getThemeTokens(darkMode);
@@ -24,15 +25,15 @@ export default function ProgressionTransitTab({
   // v7.9 BUG-09 Fix: Default Progression Year to 365.25d (True Astrology v4.3 parity: <1" error on YTH Ch. 5-6 charts!)
   const [progYearDays, setProgYearDays] = useState(KTAS_DASHA_YEAR_DAYS);
   const progData = useMemo(
-    () => castProgressedChart(chart, birth, safeDate, safeTime, selectedEvent.primary, progYearDays),
-    [chart, birth, safeDate, safeTime, selectedEvent.primary, progYearDays]
+    () => castProgressedChart(chart, birth, safeDate, safeTime, selectedEvent.primary, progYearDays, targetEventLoc),
+    [chart, birth, safeDate, safeTime, selectedEvent.primary, progYearDays, targetEventLoc]
   );
 
   const macroEras = useMemo(() => buildMacroEraMap(chart, 80, 10, kc), [chart, kc]);
 
   const trData = useMemo(
-    () => evaluateTransitDay(chart, kc, birth, safeDate, safeTime, selectedEvent, { ayanMode, dashaYearDays }),
-    [chart, kc, birth, safeDate, safeTime, selectedEvent, ayanMode, dashaYearDays]
+    () => evaluateTransitDay(chart, kc, birth, safeDate, safeTime, selectedEvent, { ayanMode, dashaYearDays, eventLoc: targetEventLoc }),
+    [chart, kc, birth, safeDate, safeTime, selectedEvent, ayanMode, dashaYearDays, targetEventLoc]
   );
 
   const deathEvent = useMemo(
@@ -70,7 +71,7 @@ export default function ProgressionTransitTab({
               className={`w-24 px-2.5 py-1.5 rounded-lg border font-mono ${timeValid ? inputCls : 'border-rose-500 bg-rose-500/10 text-rose-600'}`}
             />
             {todayStr && (
-              <button type="button" onClick={() => { setTargetDate(todayStr); setTargetTime('12:00:00'); }} className={`px-2.5 py-1.5 rounded-lg border font-bold ${btnSoftCls}`}>
+              <button type="button" onClick={() => { setTargetDate(todayStr); setTargetTime('12:00:00'); if (setTargetEventLoc) setTargetEventLoc(null); }} className={`px-2.5 py-1.5 rounded-lg border font-bold ${btnSoftCls}`}>
                 Today
               </button>
             )}
@@ -86,7 +87,8 @@ export default function ProgressionTransitTab({
                 onClick={() => {
                   if (setSelectedEventId) setSelectedEventId(ev.eventId);
                   setTargetDate(ev.date);
-                  setTargetTime('12:00:00');
+                  setTargetTime(ev.time || '12:00:00');
+                  if (setTargetEventLoc) setTargetEventLoc(ev.eventLoc || null);
                 }}
                 className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-300 font-semibold hover:bg-amber-500/20"
               >
@@ -176,9 +178,30 @@ export default function ProgressionTransitTab({
               <span><b>ETr Sun SL ({trData.tr.planets.Su.sl}) ↔ Pri SSL ({trData.priSSL})</b></span>
               <StatusBadge status={trData.suLock ? 'PASS' : 'FAIL'} dark={darkMode} />
             </div>
-            <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
-              <span><b>Zero Longevity (4-Gate App.A: Mo:{trData.zeroLonDetails?.moonMatch ? '✓' : '✗'} Asc:{trData.zeroLonDetails?.ascMatch ? '✓' : '✗'} D8:{trData.zeroLonDetails?.death8thMatch ? '✓' : '✗'} Per:{trData.zeroLonDetails?.periodLordsMatch ? '✓' : '✗'})</b></span>
-              <StatusBadge status={trData.zeroLonDetails?.fullTriggered ? 'DENIED' : (trData.zeroLongevity ? 'OBSTRUCTED' : 'PASS')} dark={darkMode} />
+            <div className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${cardCls}`}>
+              {selectedEvent.isDeath ? (
+                <>
+                  <span>
+                    <b>
+                      Zero Longevity (App.A + YTH Ch.5:
+                      {' '}Mo4:{trData.zeroLonDetails?.moonMatch ? `✓(${trData.zeroLonDetails?.moonRule4Type})` : '✗'}
+                      {' '}Asc:{trData.zeroLonDetails?.ascMatch ? '✓' : '✗'}
+                      {' '}D8:{trData.zeroLonDetails?.death8thMatch ? '✓' : '✗'}
+                      {' '}Per:{trData.zeroLonDetails?.periodLordsMatch ? '✓' : '✗'}
+                      {' '}SD/PrD:{trData.zeroLonDetails?.sdPrdMatch ? '✓' : '✗'}
+                      {' '}SaRL:{trData.zeroLonDetails?.saturnSignOk ? '✓' : '✗'}
+                      {' '}Mk:{trData.zeroLonDetails?.markeshOk ? '✓' : '✗'}
+                      {' '}AscSSL:{trData.zeroLonDetails?.ascCommitsDeath ? '✓' : '✗'})
+                    </b>
+                  </span>
+                  <StatusBadge status={trData.zeroLonDetails?.fullTriggered ? 'DENIED' : (trData.zeroLonDetails?.moonMatch ? 'OBSTRUCTED' : 'CLEAR')} dark={darkMode} />
+                </>
+              ) : (
+                <>
+                  <span><b>Zero Longevity</b> (Death-Time Only — N/A for non-death queries)</span>
+                  <StatusBadge status="NEUTRAL" dark={darkMode} />
+                </>
+              )}
             </div>
             <div className={`p-3 rounded-2xl border flex items-center justify-between ${cardCls}`}>
               <span><b>Nadi SSL-Arc ({trData.nadi.sameSslArcHits?.length || 0} exact) • {trData.excP} Excite</b></span>

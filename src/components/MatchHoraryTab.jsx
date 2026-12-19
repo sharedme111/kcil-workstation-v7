@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, MapPin, RefreshCw, Shuffle } from 'lucide-react';
 import { BOOK_REFERENCE_CHARTS, CITY_PRESETS, DEFAULT_DASHA_YEAR_DAYS, TIMEZONE_PRESETS, toSignDMS } from '../ephemeris/constants.js';
 import { castChart } from '../ephemeris/cusps.js';
@@ -20,6 +20,13 @@ export default function MatchHoraryTab({
 }) {
   const { cardCls, subCardCls, inputCls, btnSoftCls, mutedCls } = getThemeTokens(darkMode);
   const [editPartnerOpen, setEditPartnerOpen] = useState(false);
+  const [partnerLatRaw, setPartnerLatRaw] = useState(String(partnerBirth.lat ?? ''));
+  const [partnerLonRaw, setPartnerLonRaw] = useState(String(partnerBirth.lon ?? ''));
+  const [horaryDraft, setHoraryDraft] = useState(String(horaryNum ?? 1));
+
+  useEffect(() => { setPartnerLatRaw(String(partnerBirth.lat ?? '')); }, [partnerBirth.lat]);
+  useEffect(() => { setPartnerLonRaw(String(partnerBirth.lon ?? '')); }, [partnerBirth.lon]);
+  useEffect(() => { setHoraryDraft(String(horaryNum ?? 1)); }, [horaryNum]);
   const horLoc = judgmentLoc || birth;
   const partnerDobValid = isValidDateStr(partnerBirth.dob);
   const partnerTobValid = isValidTimeStr(partnerBirth.tob);
@@ -124,8 +131,38 @@ export default function MatchHoraryTab({
           <label className="space-y-1">
             <span className={`font-bold ${mutedCls}`}>Lat / Lon &amp; Timezone</span>
             <div className="flex gap-1">
-              <input type="number" step="0.0001" value={partnerBirth.lat} onChange={(e) => setPartnerBirth({ ...partnerBirth, lat: Number(e.target.value) })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border ${inputCls}`} title="Latitude" />
-              <input type="number" step="0.0001" value={partnerBirth.lon} onChange={(e) => setPartnerBirth({ ...partnerBirth, lon: Number(e.target.value) })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border ${inputCls}`} title="Longitude" />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={partnerLatRaw}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setPartnerLatRaw(v);
+                  if (v.trim() !== '' && v.trim() !== '-') {
+                    const n = Number(v);
+                    if (Number.isFinite(n) && n >= -90 && n <= 90) setPartnerBirth({ ...partnerBirth, lat: n });
+                  }
+                }}
+                onBlur={() => setPartnerLatRaw(String(partnerBirth.lat ?? ''))}
+                className={`w-1/3 px-1.5 py-1.5 rounded-lg border ${inputCls}`}
+                title="Latitude"
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={partnerLonRaw}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setPartnerLonRaw(v);
+                  if (v.trim() !== '' && v.trim() !== '-') {
+                    const n = Number(v);
+                    if (Number.isFinite(n) && n >= -180 && n <= 180) setPartnerBirth({ ...partnerBirth, lon: n });
+                  }
+                }}
+                onBlur={() => setPartnerLonRaw(String(partnerBirth.lon ?? ''))}
+                className={`w-1/3 px-1.5 py-1.5 rounded-lg border ${inputCls}`}
+                title="Longitude"
+              />
               <input type="number" step="0.5" placeholder="UTC±h" value={partnerBirth.tzOverride ?? ''} onChange={(e) => setPartnerBirth({ ...partnerBirth, tzOverride: e.target.value })} className={`w-1/3 px-1.5 py-1.5 rounded-lg border font-mono ${inputCls}`} title="Manual UTC Offset (hrs)" />
             </div>
             <select
@@ -253,8 +290,20 @@ export default function MatchHoraryTab({
                   type="number"
                   min={1}
                   max={2193}
-                  value={horaryNum}
-                  onChange={(e) => setHoraryNum(clampHoraryNumber(e.target.value))}
+                  value={horaryDraft}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setHoraryDraft(v);
+                    if (v.trim() !== '') {
+                      const n = Number(v);
+                      if (Number.isFinite(n) && n >= 1 && n <= 2193) setHoraryNum(Math.round(n));
+                    }
+                  }}
+                  onBlur={() => {
+                    const clamped = clampHoraryNumber(horaryDraft);
+                    setHoraryNum(clamped);
+                    setHoraryDraft(String(clamped));
+                  }}
                   aria-label="Horary Number 1 to 2193"
                   className={`w-24 px-2.5 py-1.5 rounded-xl border font-mono font-bold ${inputCls}`}
                 />

@@ -2,7 +2,15 @@ import {
   DASHA_SEQ, DASHA_YRS, DEFAULT_DASHA_YEAR_DAYS, PLANET_ORDER, SIGNS,
   getLongevityHouseSets, getMsPerYear, norm360,
 } from '../ephemeris/constants.js';
+import { formatDateInTimezone } from '../ephemeris/swissWasm.js';
 import { evalIdentityStrict, evalPlanetStrict } from './promise.js';
+
+function formatMsDate(ms, tzCtx = null) {
+  if (tzCtx && tzCtx.tzName) {
+    return formatDateInTimezone(new Date(ms), tzCtx.tzName, tzCtx.tzOverride ?? '', Number(tzCtx.lon) || 0).dob;
+  }
+  return new Date(ms).toISOString().slice(0, 10);
+}
 
 export function computeDashaAt(birthUtcMs, moonDeg, targetUtcMs, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
   const msPerYr = getMsPerYear(yearDays);
@@ -55,7 +63,7 @@ export function computeDashaAt(birthUtcMs, moonDeg, targetUtcMs, yearDays = DEFA
   };
 }
 
-export function enumerateAntaraWindows(birthUtcMs, moonDeg, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
+export function enumerateAntaraWindows(birthUtcMs, moonDeg, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, tzCtx = null) {
   const msPerYr = getMsPerYear(yearDays);
   const sMs = Date.parse(`${startDate}T00:00:00Z`);
   const eMs = Date.parse(`${endDate}T23:59:59Z`);
@@ -93,8 +101,8 @@ export function enumerateAntaraWindows(birthUtcMs, moonDeg, startDate, endDate, 
                 pd,
                 startMs: Math.max(pdCursor, sMs),
                 endMs: Math.min(pdEnd, eMs),
-                startStr: new Date(Math.max(pdCursor, sMs)).toISOString().slice(0, 10),
-                endStr: new Date(Math.min(pdEnd, eMs)).toISOString().slice(0, 10),
+                startStr: formatMsDate(Math.max(pdCursor, sMs), tzCtx),
+                endStr: formatMsDate(Math.min(pdEnd, eMs), tzCtx),
               });
             }
             pdCursor = pdEnd;
@@ -245,7 +253,7 @@ export function evaluateDashaTriplet(chart, kc, md, ad, pd, ev) {
     seqPass,
     mStatus: mE.status,
     aStatus: aE.status,
-    pStatus: pE.pass ? pE.status : 'SUPPORT',
+    pStatus: pE.pass ? pE.status : ((aE.pass && !ev.isDeath && pdContributesSupport) ? 'SUPPORT' : pE.status),
     jointHouses,
     coveragePct,
     confidence,
@@ -255,8 +263,8 @@ export function evaluateDashaTriplet(chart, kc, md, ad, pd, ev) {
   };
 }
 
-export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 200) {
-  const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays);
+export function enumerateQualifyingWindows(chart, kc, ev, startDate, endDate, yearDays = DEFAULT_DASHA_YEAR_DAYS, limit = 200, tzCtx = null) {
+  const all = enumerateAntaraWindows(chart.utcMs, chart.planets.Mo.deg, startDate, endDate, yearDays, tzCtx);
   const out = [];
 
   for (const w of all) {
@@ -311,7 +319,7 @@ export function evalSubPeriodLord(chart, kc, lord, ev, opts = {}) {
 }
 
 // v8.0: Subdivide any MD-AD-PD Antara window into its exact 9 Sookshma (SD) day-bands with strict qualification!
-export function enumerateSookshmaWindows(birthUtcMs, moonDeg, win, chart, kc, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS) {
+export function enumerateSookshmaWindows(birthUtcMs, moonDeg, win, chart, kc, ev, yearDays = DEFAULT_DASHA_YEAR_DAYS, tzCtx = null) {
   if (!win) return [];
   const msPerYr = getMsPerYear(yearDays);
   const nakSpan = 360 / 27;
@@ -364,8 +372,8 @@ export function enumerateSookshmaWindows(birthUtcMs, moonDeg, win, chart, kc, ev
         sd,
         startMs: clampedStart,
         endMs: clampedEnd,
-        startStr: new Date(clampedStart).toISOString().slice(0, 10),
-        endStr: new Date(clampedEnd).toISOString().slice(0, 10),
+        startStr: formatMsDate(clampedStart, tzCtx),
+        endStr: formatMsDate(clampedEnd, tzCtx),
         durationDays: Number(((clampedEnd - clampedStart) / 86400000).toFixed(1)),
         status: sdEval.status,
         pass: sdEval.pass,
@@ -409,11 +417,15 @@ export function evaluateMarkeshCriteria(chart, kc, planet, deathEvent) {
   const lacksRescue = rescueHouses.every((h) => !a.com.includes(h));
 
   const pd = chart.planets[planet];
+  const isNode = planet === 'Ra' || planet === 'Ke';
   const stellarCheck = evalIdentityStrict(chart, kc, planet, ev);
   const allIdentitiesPass = res.pass;
+  const stellarPass = isNode ? res.pass : stellarCheck.pass;
 
   const violentSign = Boolean(SIGNS[pd.signIdx]?.violent);
-  const qualified = isCoRulerOrOccupant && relatesTo8thSSL && allIdentitiesPass && hasMaraka;
+  // YTH Ch. 4 p. 120 Criteria 1-4: Do NOT disqualify on mixed 5/11 (lacksRescue) when Maraka + 8th + Badhaka all pass
+  // (e.g., Ra in Rajiv Gandhi Ra-Me-Ra & Indira Gandhi Sa-Ra-Ra). Exclusive 5/11 rescue is already DENIED by evalPlanetStrict.
+  const qualified = isCoRulerOrOccupant && relatesTo8thSSL && allIdentitiesPass && stellarPass && hasMaraka;
 
   return {
     planet,
@@ -423,7 +435,7 @@ export function evaluateMarkeshCriteria(chart, kc, planet, deathEvent) {
     hasMaraka,
     lacksRescue,
     allIdentitiesPass,
-    stellarPass: stellarCheck.pass,
+    stellarPass,
     violentSign,
     qualified,
     status: res.status,

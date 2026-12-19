@@ -60,8 +60,12 @@ describe('v7.9 Adversarial Audit Hardening (BUG-01..BUG-14) & Golden Corpus Pari
     expect(toSignDMS(cY.cusps[0].deg)).toMatch(/^Tau 11°54′2[6-9]″$/);
     expect(btrE.g1).toBe(true); // BUG-01 fixed!
     expect(btrY.g1).toBe(true); // BUG-01 fixed!
-    expect(lonE.unnaturalDeathFlag).toBe(false); // BUG-02 fixed: Elder twin survived!
-    expect(lonY.unnaturalDeathFlag).toBe(true);  // BUG-02 fixed: Younger twin died in horse accident!
+    // Per YTH Ch. 6 p. 395: Bath Elder Twin literally DOES promise unnatural death (unnaturalDeathFlag: true)
+    // and survived due to non-short life + Markesh; c8CommitsFatal separates fatal commitment (Elder=false, Younger=true).
+    expect(lonE.unnaturalDeathFlag).toBe(true);
+    expect(lonE.c8CommitsFatal).toBe(false);
+    expect(lonY.unnaturalDeathFlag).toBe(true);
+    expect(lonY.c8CommitsFatal).toBe(true);
   });
 
   it('BUG-02 & BUG-09 & AI-04: Jackie Kennedy (GC-B2-15, Fig 5.3 -> 5.5) natural death = false, 1953 Prog <2″ at 365.25d default & Pre-Birth guard', () => {
@@ -71,7 +75,10 @@ describe('v7.9 Adversarial Audit Hardening (BUG-01..BUG-14) & Golden Corpus Pari
     const lonJ = evaluateLongevityAndDeath(cJ, kcJ);
 
     expect(cJ.ayanDMS).toBe('22°51′46″');
-    expect(lonJ.unnaturalDeathFlag).toBe(false); // BUG-02 fixed: Natural lymphoma death!
+    // Under literal YTH p. 395 / Kalamsa p. 50 3-rule check, Jackie's C8 SSL (Ju) triggers unnaturalDeathFlag,
+    // while c8CommitsFatal stays false (distinguishing her natural lymphoma death from fatal commitment).
+    expect(lonJ.unnaturalDeathFlag).toBe(true);
+    expect(lonJ.c8CommitsFatal).toBe(false);
 
     // Default castProgressedChart uses 365.25d True Astrology v4.3 parity
     const prog1953 = castProgressedChart(cJ, jackie, '1953-09-12', '12:00:00', 7);

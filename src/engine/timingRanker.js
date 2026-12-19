@@ -21,13 +21,13 @@ export function rankEventWindows(natalChart, natalKc, birth, ev, startDate, endD
     liveRPs = null,
     useLiveRPs = false,
     maxWindows = 200,
-    maxScored = 80,
+    maxScored = 200,
   } = opts;
 
   const promise = evaluateNatalPromise(natalChart, natalKc, ev);
   const stage1Denied = promise.overall === 'DENIED';
   const eras = evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDate, ev, progYearDays);
-  const rawWindows = enumerateQualifyingWindows(natalChart, natalKc, ev, startDate, endDate, dashaYearDays, maxWindows);
+  const rawWindows = enumerateQualifyingWindows(natalChart, natalKc, ev, startDate, endDate, dashaYearDays, maxWindows, birth);
 
   const rpDirectSet = useLiveRPs && liveRPs ? new Set(liveRPs.rpAscRanked || []) : null;
   const rpAllSet = useLiveRPs && liveRPs ? new Set(liveRPs.qualifiedAllRPs || []) : null;
@@ -76,7 +76,8 @@ export function rankEventWindows(natalChart, natalKc, birth, ev, startDate, endD
     else if (excMid.rlPass) trPts += 2;
     if (adMid.gate3 || pdMid.gate3) trPts += 5;
     else if (adMid.rlPass || pdMid.rlPass) trPts += 2;
-    if (lumMid.suLock) trPts += 3;
+    if (lumMid.moLock && lumMid.suLock) trPts += 3;
+    else if (lumMid.moLock || lumMid.suLock) trPts += 1.5;
     trPts = Math.min(15, trPts);
 
     let rpPts = 0;

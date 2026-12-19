@@ -168,6 +168,7 @@ export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDat
       }
       const rlEval = evalPlanetStrict(natalChart, natalKc, sub.rl, ev);
       const sslEval = evalPlanetStrict(natalChart, natalKc, sub.ssl, ev);
+      const snapshotDate = new Date(natalChart.utcMs + clampedAge * msPerYr).toISOString().slice(0, 10);
       cur = {
         signIdx: sub.signIdx,
         sign: SIGNS[sub.signIdx].name,
@@ -175,14 +176,16 @@ export function evaluateStage2ErasInRange(natalChart, natalKc, startDate, endDat
         rl: sub.rl,
         stl: sub.stl,
         ssl: sub.ssl,
+        snapshotDate,
         startAge: Number(clampedAge.toFixed(1)),
         endAge: Number(endAge.toFixed(1)),
         startYear: curYear,
         endYear: new Date(eMs).getUTCFullYear(),
-        status: rlEval.pass ? rlEval.status : (sslEval.pass ? 'INDIRECT' : rlEval.status),
+        // Sign Lord (rl) governs the entire macro Sign Era; entry SSL is an instantaneous snapshot only.
+        status: rlEval.status,
         rlPass: rlEval.pass,
         sslPass: sslEval.pass,
-        pass: rlEval.pass || sslEval.pass,
+        pass: rlEval.pass,
       };
       prevSign = sub.signIdx;
     }

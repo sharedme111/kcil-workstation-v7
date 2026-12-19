@@ -22,7 +22,7 @@ import {
   clearActiveDraft, countManualOverrides, createBlankBirthProfile, formatChartDisplayName,
   formatFriendlyDate, formatFriendlyDateRange, formatPlanetChain, getDefaultTimingRange,
   getEventWindowRange, getPlainStatusLabel, hasUnsavedChanges, isValidDateStr, isValidTimeStr,
-  loadActiveDraft, normalizeDateInput, normalizeTimeInput, saveActiveDraft, upsertSavedChart,
+  loadActiveDraft, needsPre1950LmtWarning, normalizeDateInput, normalizeTimeInput, saveActiveDraft, upsertSavedChart,
 } from './engine/uxHelpers.js';
 import {
   GlossaryModal, ManualOverrideDrawer, SavedChartsDrawer, getThemeTokens,
@@ -94,6 +94,7 @@ export default function App() {
   const [dashaYearDays, setDashaYearDays] = useState(() => initialPrefs.dashaYearDays || DEFAULT_DASHA_YEAR_DAYS);
   const [rotateHouse, setRotateHouse] = useState(1);
   const [manualOverrides, setManualOverrides] = useState(null);
+  const [targetEventLoc, setTargetEventLoc] = useState(null);
   const [showManualDrawer, setShowManualDrawer] = useState(false);
   const [manualDraft, setManualDraft] = useState({ cusps: {}, planets: {} });
 
@@ -388,9 +389,10 @@ export default function App() {
   const handleInspectDate = useCallback((dateStr, timeStr = '12:00:00', sub = 'transit') => {
     setTargetDate(dateStr);
     setTargetTime(timeStr);
+    setTargetEventLoc(timingEventLoc || null);
     setProgSub(sub);
     setActiveWorkspace('progressed');
-  }, []);
+  }, [timingEventLoc]);
 
   const handleFindDates = useCallback((evId) => {
     setSelectedEventId(evId);
@@ -712,7 +714,7 @@ export default function App() {
             )}
           </div>
         )}
-        {birth.dob && birth.dob < '1950-01-01' && (birth.tzOverride === '' || birth.tzOverride === undefined) && birth.tzName !== 'LMT' && (
+        {needsPre1950LmtWarning(birth.dob, birth.tzName, birth.tzOverride) && (
           <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
             <span>
               {simpleMode
@@ -972,6 +974,8 @@ export default function App() {
             setTargetDate={setTargetDate}
             targetTime={targetTime}
             setTargetTime={setTargetTime}
+            targetEventLoc={targetEventLoc}
+            setTargetEventLoc={setTargetEventLoc}
             guideMode={guideMode}
             onOpenLearn={openLearn}
             darkMode={darkMode}

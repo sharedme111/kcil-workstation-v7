@@ -68,15 +68,15 @@ export const BODY_PART_BY_HOUSE = {
   12: 'Feet, left side sex organs, left eye, heel, sole',
 };
 
-// v7.6 R-28 Fix (Exact Kalamsa Ch. 11 pp. 250-254 & Key to Learn App. B p. 282)
+// v8.1 Book-Exact (Kalamsa Ch. 11 pp. 250-254 & Key to Learn App. B p. 282)
 export const SERVICE_MATTER_SPECS = [
-  { id: 'svc_transfer_a', name: 'Transfer Table A — Transfer with Promotion', cusp: 10, primary: 10, supporting: [2, 3, 11, 12], negation: [5, 8, 9], rule: 'Kalamsa p.251 Table A: Star 10/11 → Sub 2, 3 or 12, 11' },
-  { id: 'svc_transfer_b', name: 'Transfer Table B — Routine Transfer', cusp: 10, primary: 10, supporting: [3, 12], negation: [4, 8], rule: 'Kalamsa p.251 Table B: Star 6 or 10 → Sub 3, 12' },
-  { id: 'svc_transfer_c', name: 'Transfer Table C — Transfer due to Punishment', cusp: 10, primary: 10, supporting: [3, 8, 12], negation: [2, 11], inauspicious: true, rule: 'Kalamsa pp.251-252 Table C: Star 6 or 10 → Sub 3, 8, 12 (S/P in 8)' },
-  { id: 'svc_suspension', name: 'Suspension in Service', cusp: 10, primary: 10, supporting: [5, 6, 8, 9], bracketed: [8], negation: [2, 11], inauspicious: true, rule: 'Kalamsa p.252 (10→8,9 / 8→9) & App.B p.282 (10→5,6(8))' },
+  { id: 'svc_transfer_a', name: 'Transfer Table A — Transfer with Promotion', cusp: 10, primary: 10, supporting: [2, 3, 11, 12], negation: [5, 8, 9], rule: 'Kalamsa p.251 Table A: Star 10/11 → Sub 2, 3 or 12, 11', mode: 'transfer_a' },
+  { id: 'svc_transfer_b', name: 'Transfer Table B — Routine Transfer', cusp: 10, primary: 10, supporting: [3, 12], negation: [4, 8], rule: 'Kalamsa p.251 Table B: Star 6 or 10 → Sub 3, 12', mode: 'transfer_b' },
+  { id: 'svc_transfer_c', name: 'Transfer Table C — Transfer due to Punishment', cusp: 10, primary: 10, supporting: [3, 8, 12], negation: [2, 11], inauspicious: true, rule: 'Kalamsa pp.251-252 Table C: Star 6 or 10 → Sub 3, 8, 12 (S/P in 8)', mode: 'transfer_c' },
+  { id: 'svc_suspension', name: 'Suspension in Service', cusp: 10, primary: 10, supporting: [5, 6, 8, 9], bracketed: [8], negation: [2, 11], inauspicious: true, rule: 'Kalamsa p.252: Asc(1→8,9) & 10th(10→9) & 11th(8→9), SSL not fav 10', mode: 'suspension' },
   { id: 'svc_reinstatement', name: 'Reinstatement in Service (Joining Job)', cusp: 6, primary: 6, supporting: [2, 10], negation: [5, 8, 9, 12], rule: 'Kalamsa p.253: Same as Joining Job (2, 6, 10)' },
   { id: 'svc_retire_normal', name: 'Retirement (Superannuation)', cusp: 10, primary: 10, supporting: [5, 9], negation: [2, 6, 11], rule: 'Key to Learn App.B p.282: 10th SSL → 5, 9' },
   { id: 'svc_retire_vol', name: 'Voluntary Retirement (VRS)', cusp: 10, primary: 10, supporting: [1, 5, 9], negation: [2, 6, 11], rule: 'App.B p.282 (1,5,9) & Kalamsa p.254 (6/10 → 5,9)' },
   { id: 'svc_retire_comp', name: 'Compulsory Retirement / Removal', cusp: 10, primary: 10, supporting: [5, 9, 8], bracketed: [8], negation: [2, 6, 11], inauspicious: true, rule: 'Key to Learn App.B p.282: 10th SSL → 5, 9 (8)' },
-  { id: 'svc_job_change', name: 'Change of Job (Leave 1,5,9 / Join 2,6,10)', cusp: 6, primary: 6, supporting: [2, 10, 11], negation: [5, 8, 9], rule: 'Kalamsa pp.253-254: Leave 1,5,9; Join 2,6,10 (beneficial 6/10→2,11)' },
+  { id: 'svc_job_change', name: 'Change of Job (Leave 1,5,9 / Join 2,6,10)', cusp: 6, primary: 6, supporting: [2, 5, 9, 10, 11], negation: [8], rule: 'Kalamsa pp.253-254: Leave 1,5,9; Join 2,6,10 (beneficial 6/10→2,11)', mode: 'job_change' },
 ];

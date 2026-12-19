@@ -72,7 +72,7 @@ export function evaluateHoraryChildGender(hChart, querentGender = 'M', hKc = nul
 
   const anyPlanetHasMaleSSL = PLANET_ORDER.some((p) => {
     const pSsl = hChart.planets[p].ssl;
-    return SIGNS[hChart.planets[pSsl].signIdx].gender === 'M';
+    return kc.expandNode(pSsl).some((id) => SIGNS[hChart.planets[id].signIdx].gender === 'M');
   });
 
   let malePromised = false;
@@ -196,8 +196,15 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
     id: 'h7_divorce', primary: 7, supporting: [4, 6, 10, 12], negation: [5, 11], inauspicious: true, freq: 'moderate',
   };
 
-  const rpsA = Array.from(new Set([chartA.cusps[0].rl, chartA.cusps[0].stl, chartA.cusps[0].sl, chartA.cusps[0].ssl, chartA.planets.Mo.rl, chartA.planets.Mo.stl]));
-  const rpsB = Array.from(new Set([chartB.cusps[0].rl, chartB.cusps[0].stl, chartB.cusps[0].sl, chartB.cusps[0].ssl, chartB.planets.Mo.rl, chartB.planets.Mo.stl]));
+  // Kalamsa Ch. 10 p. 228: Include ALL 4 co-rulers (rl, stl, sl, ssl) of BOTH Ascendant and Moon.
+  const rpsA = Array.from(new Set([
+    chartA.cusps[0].rl, chartA.cusps[0].stl, chartA.cusps[0].sl, chartA.cusps[0].ssl,
+    chartA.planets.Mo.rl, chartA.planets.Mo.stl, chartA.planets.Mo.sl, chartA.planets.Mo.ssl,
+  ]));
+  const rpsB = Array.from(new Set([
+    chartB.cusps[0].rl, chartB.cusps[0].stl, chartB.cusps[0].sl, chartB.cusps[0].ssl,
+    chartB.planets.Mo.rl, chartB.planets.Mo.stl, chartB.planets.Mo.sl, chartB.planets.Mo.ssl,
+  ]));
   const rpLinks5711In = (rps, targetKc) => {
     let posHits = 0;
     let blockOnly = 0;
@@ -209,7 +216,7 @@ export function evaluateSevenStepMatch(chartA, kcA, chartB, kcB, marriageEvent, 
       if (hasPos) posHits += 1;
       if (hasBlock) blockOnly += 1;
     }
-    return posHits >= 2 && blockOnly < rps.length;
+    return posHits >= 2 && posHits > blockOnly;
   };
   const step1 = rpLinks5711In(rpsA, kcB) && rpLinks5711In(rpsB, kcA);
 
@@ -330,11 +337,11 @@ export function compareTwins(chart1, chart2, kc1 = null, kc2 = null, gender1 = '
   const elderGenderOk = evaluateGenderGate(chart1, k1, gender1).pass;
   const youngerGenderOk = evaluateGenderGate(chart2, k2, gender2).pass;
 
-  const elderAscAll = new Set([...k1.analysis[chart1.cusps[0].ssl].inv, ...k1.analysis[chart1.cusps[0].ssl].com]);
+  const elderAscAll = new Set([...k1.analysis[chart1.cusps[0].ssl].inv, ...k1.analysis[chart1.cusps[0].ssl].com, ...k1.analysis[chart1.cusps[0].ssl].end]);
   const elderAscLinks3 = elderAscAll.has(3);
   const elder3LinksMoon = k1.areRelated(chart1.cusps[2].ssl, moonStL);
 
-  const younger11All = new Set([...k2.analysis[chart2.cusps[10].ssl].inv, ...k2.analysis[chart2.cusps[10].ssl].com]);
+  const younger11All = new Set([...k2.analysis[chart2.cusps[10].ssl].inv, ...k2.analysis[chart2.cusps[10].ssl].com, ...k2.analysis[chart2.cusps[10].ssl].end]);
   const younger11Links1 = younger11All.has(1);
   const younger11LinksMoon = k2.areRelated(chart2.cusps[10].ssl, chart2.planets.Mo.stl);
 

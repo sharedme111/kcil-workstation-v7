@@ -76,6 +76,6 @@ describe('v7.5 High-Severity Usability Fixes', () => {
     expect(grouped).toHaveLength(12);
     const total = grouped.reduce((acc, g) => acc + g.items.length, 0);
     expect(total).toBe(APPENDIX_B_EVENTS.length);
-    expect(total).toBe(126);
+    expect(total).toBe(133);
   });
 });

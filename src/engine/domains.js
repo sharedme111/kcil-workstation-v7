@@ -158,8 +158,9 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
   const c8Com = new Set(c8A.com);
   const c8ComMarakaHits = lonSets.maraka.filter((h) => c8Com.has(h)).length;
   const c8CommitsFatal = c8Com.has(8) || c8Com.has(12) || c8ComMarakaHits >= 2;
-  // v7.9.1 V-01 Fix: Verify {8, 12} across full c8All chain while enforcing strict fatal commitment (passes Trivandrum Fig 14.6, Senna, Bath Younger; false on Jackie & Bath Elder!)
-  const c8Links8and12 = c8All.has(8) && c8All.has(12) && c8CommitsFatal;
+  // Per YTH Ch. 6 p. 395: Unnatural death promise checks C8 SSL signifying 8th & 12th house
+  // separately from longevity tier (e.g., Bath Elder Twin promises unnatural death yet survives due to medium life).
+  const c8Links8and12 = c8All.has(8) && c8All.has(12);
   const ascLinks8and12 = ascAll.has(8) && ascAll.has(12);
 
   const c8CuspViolent = Boolean(SIGNS[chart.cusps[7].signIdx]?.violent);
@@ -231,6 +232,7 @@ export function evaluateLongevityAndDeath(chart, kc, dashaYearDays = DEFAULT_DAS
     c8sslViolent,
     c8sslStlViolent,
     c8Links8and12,
+    c8CommitsFatal,
     ascLinks8and12,
     unnaturalDeathFlag,
     suicidePromise,
@@ -264,7 +266,10 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
 
   const h5Active = new Set([...kc.analysis[c5SSL].inv, ...kc.analysis[c5SSL].com]);
   const h11Active = new Set([...kc.analysis[c11SSL].inv, ...kc.analysis[c11SSL].com]);
-  const bloodDiseaseFlag = (h5Active.has(6) && h5Active.has(8)) || (h11Active.has(6) && h11Active.has(8));
+  // Kalamsa Ch. 9 p. 215: Blood-cell disease when 5th or 11th cusp SSL links with 6/8 cusps
+  const bloodDiseaseFlag = ((h5Active.has(6) || h5Active.has(8)) && (h11Active.has(6) || h11Active.has(8)))
+    || (h5Active.has(6) && h5Active.has(8))
+    || (h11Active.has(6) && h11Active.has(8));
 
   // v7.7 BUG-05 Fix (Kalamsa Ch. 9 p. 215; YTH Ch. 4 p. 197):
   // Require BOTH Asc SSL & (6th or 8th SSL) to have 6+8+12 AND actively commit to {6,8,12} WITHOUT 5/9/11 cure rescue!
@@ -279,18 +284,29 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
   };
   const ascAll = new Set([...kc.analysis[ascSSL].inv, ...kc.analysis[ascSSL].com, ...kc.analysis[ascSSL].end]);
   const ascHas6812 = hasStrictCancerCusp(ascSSL);
-  const c6or8Has6812 = (c6Sick.pass && hasStrictCancerCusp(c6SSL)) || (c8Sick.pass && hasStrictCancerCusp(c8SSL));
-  const activeChain = [ascSSL, chart.planets[ascSSL].stl, c6SSL, c8SSL];
-  const hasActiveRaOrJu = activeChain.includes('Ra') || activeChain.includes('Ju');
+  const c6StrictCancer = c6Sick.pass && hasStrictCancerCusp(c6SSL);
+  const c8StrictCancer = c8Sick.pass && hasStrictCancerCusp(c8SSL);
+  const c6or8Has6812 = c6StrictCancer || c8StrictCancer;
+  const activeChainSet = new Set([
+    ...kc.expandNode(ascSSL),
+    ...kc.expandNode(chart.planets[ascSSL].stl),
+    ...(c6StrictCancer ? [...kc.expandNode(c6SSL), ...kc.expandNode(chart.planets[c6SSL].stl)] : []),
+    ...(c8StrictCancer ? [...kc.expandNode(c8SSL), ...kc.expandNode(chart.planets[c8SSL].stl)] : []),
+  ]);
+  const hasActiveRaOrJu = activeChainSet.has('Ra') || activeChainSet.has('Ju');
   const cancerFlag = ascSick.pass && ascHas6812 && c6or8Has6812 && hasActiveRaOrJu;
 
-  const c9Inv = new Set(kc.analysis[c9SSL].inv);
-  const organTransplantFlag = (ascSick.pass || c6Sick.pass) && (c9Inv.has(6) || c9Inv.has(8) || c9Inv.has(12));
+  // Kalamsa Ch. 9 p. 206: Organ removal if Ascendant SSL is also linked with 3 or 9 along with 6, 8, and 12
+  const organTransplantFlag = ascHas6812 && (ascAll.has(3) || ascAll.has(9));
 
-  const ascEnd = new Set(kc.analysis[ascSSL].end);
-  const congenitalDefectFlag = kc.analysis[ascSSL].inv.includes(12)
-    && (ascEnd.has(6) || ascEnd.has(8) || ascEnd.has(12))
-    && !ascEnd.has(5) && !ascEnd.has(11);
+  // Kalamsa Ch. 9 p. 208: Permanent defect if 6th or 12th cusp SSL links to {6,8,12} via Star lord and Asc (1) via Sub lord
+  const c12SSL = chart.cusps[11].ssl;
+  const hasPermanentDefectCusp = (p) => {
+    const a = kc.analysis[p];
+    const starHits6812 = a.inv.includes(6) || a.inv.includes(8) || a.inv.includes(12);
+    return starHits6812 && a.com.includes(1);
+  };
+  const congenitalDefectFlag = hasPermanentDefectCusp(c6SSL) || hasPermanentDefectCusp(c12SSL);
 
   const hasMars = involvedPlanets.includes('Ma');
   const surgeryFlag = hasMars && (ascAll.has(8) || ascAll.has(12)) && (ascSick.pass || c6Sick.pass);
@@ -326,8 +342,64 @@ export function evaluateDiseaseDiagnostics(chart, kc) {
 }
 
 export function evaluateServiceMatters(chart, kc) {
+  const fav10 = new Set(GOLDEN_RULE_6_OFFSETS.favourable.map((o) => relativeHouseFrom(10, o)));
+  const linkMatch = (planet, starSet, subSet, negSet = new Set()) => {
+    const a = kc.analysis[planet];
+    const starHit = starSet.some((h) => a.inv.includes(h));
+    const subHit = subSet.some((h) => a.com.includes(h));
+    const pureNeg = !subHit && Array.from(negSet).some((h) => a.com.includes(h));
+    return { planet, starHit, subHit, pureNeg, pass: starHit && subHit, endFav10: a.end.some((h) => fav10.has(h)) };
+  };
+
   return SERVICE_MATTER_SPECS.map((spec) => {
     const cuspSSL = chart.cusps[spec.cusp - 1].ssl;
+    if (spec.mode === 'transfer_a') {
+      const c10 = linkMatch(chart.cusps[9].ssl, [10], [2, 3, 11, 12], new Set(spec.negation));
+      const c11 = linkMatch(chart.cusps[10].ssl, [11], [2, 3, 12], new Set(spec.negation));
+      const pass = c10.pass || c11.pass;
+      const denied = c10.pureNeg && c11.pureNeg;
+      const status = pass ? ((c10.pureNeg || c11.pureNeg) ? 'OBSTRUCTED' : 'DIRECT') : (denied ? 'DENIED' : 'FAIL');
+      return { ...spec, cuspSSL, status, pass, denied, detail: { c10, c11 } };
+    }
+    if (spec.mode === 'transfer_b') {
+      const c10 = linkMatch(chart.cusps[9].ssl, [6, 10], [3, 12], new Set(spec.negation));
+      const c6 = linkMatch(chart.cusps[5].ssl, [6, 10], [3, 12], new Set(spec.negation));
+      const pass = c10.pass || c6.pass;
+      const denied = c10.pureNeg && c6.pureNeg;
+      const status = pass ? 'DIRECT' : (denied ? 'DENIED' : 'FAIL');
+      return { ...spec, cuspSSL, status, pass, denied, detail: { c10, c6 } };
+    }
+    if (spec.mode === 'transfer_c') {
+      const c10 = linkMatch(chart.cusps[9].ssl, [6, 10], [3, 8, 12], new Set(spec.negation));
+      const c6 = linkMatch(chart.cusps[5].ssl, [6, 10], [3, 8, 12], new Set(spec.negation));
+      const pass = c10.pass || c6.pass;
+      const denied = c10.pureNeg && c6.pureNeg;
+      const status = pass ? 'DIRECT' : (denied ? 'DENIED' : 'FAIL');
+      return { ...spec, cuspSSL, status, pass, denied, detail: { c10, c6 } };
+    }
+    if (spec.mode === 'suspension') {
+      // Kalamsa p. 252: Asc (1→8,9), 10th (10→9), and 11th (8→9) SSLs + SSL-of-SSL not favourable to 10th
+      const c1 = linkMatch(chart.cusps[0].ssl, [1], [8, 9]);
+      const c10 = linkMatch(chart.cusps[9].ssl, [10], [9]);
+      const c11 = linkMatch(chart.cusps[10].ssl, [8], [9]);
+      const allThree = c1.pass && c10.pass && c11.pass;
+      const sslUnfav10 = !c1.endFav10 && !c10.endFav10 && !c11.endFav10;
+      const pass = allThree;
+      const status = allThree ? (sslUnfav10 ? 'DIRECT' : 'OBSTRUCTED') : 'FAIL';
+      return { ...spec, cuspSSL, status, pass, denied: false, detail: { c1, c10, c11, sslUnfav10 } };
+    }
+    if (spec.mode === 'job_change') {
+      // Kalamsa pp. 253-254: Leave (1,5,9) & Join (2,6,10) without putting 5/9 in negation
+      const c6 = kc.analysis[chart.cusps[5].ssl];
+      const c10 = kc.analysis[chart.cusps[9].ssl];
+      const hasLeave = [1, 5, 9].some((h) => c6.inv.includes(h) || c6.com.includes(h) || c10.inv.includes(h) || c10.com.includes(h));
+      const hasJoin = [2, 6, 10].some((h) => c6.inv.includes(h) || c6.com.includes(h) || c10.inv.includes(h) || c10.com.includes(h));
+      const beneficial = ((c6.inv.includes(6) || c6.inv.includes(10)) && (c6.com.includes(2) || c6.com.includes(11)))
+        || ((c10.inv.includes(6) || c10.inv.includes(10)) && (c10.com.includes(2) || c10.com.includes(11)));
+      const pass = hasLeave && hasJoin;
+      const status = pass ? (beneficial ? 'DIRECT' : 'INDIRECT') : 'FAIL';
+      return { ...spec, cuspSSL, status, pass, denied: false, detail: { hasLeave, hasJoin, beneficial } };
+    }
     const res = evalPlanetStrict(chart, kc, cuspSSL, spec, { isPrimaryCuspSSL: true });
     return {
       ...spec,
@@ -376,8 +448,9 @@ export function evaluateRaidRuleD15(chart, kc) {
   const raidEv = { primary: 12, supporting: [8, 10], negation: [5, 11], inauspicious: true };
   const c12Strict = evalPlanetStrict(chart, kc, c12SSL, raidEv, { isPrimaryCuspSSL: true });
 
-  const highRisk = (ascCheck.hit || c12Check.hit) && c10Star12;
-  const moderateRisk = ascCheck.hit || c12Check.hit || (c12Strict.pass && c10Star12);
+  // YTH Ch. 4 p. 143: Both Ascendant & 12th cusp SSLs must match (12→8 or 1→12) AND have SSL in favourable cusps to 12th, plus 10th Star→12
+  const highRisk = ascCheck.hit && c12Check.hit && ascCheck.endFav12 && c12Check.endFav12 && c10Star12;
+  const moderateRisk = (ascCheck.hit && ascCheck.endFav12) || (c12Check.hit && c12Check.endFav12) || (c12Strict.pass && c10Star12);
 
   return {
     ascCheck,
@@ -387,7 +460,7 @@ export function evaluateRaidRuleD15(chart, kc) {
     c12StrictStatus: c12Strict.status,
     verdict: highRisk ? 'HIGH_RISK' : moderateRisk ? 'MODERATE' : 'CLEAR',
     label: highRisk
-      ? 'HIGH RAID / GOVT SCRUTINY RISK (Asc/12th 12→8 or 1→12 + 10th star→12)'
+      ? 'HIGH RAID / GOVT SCRUTINY RISK (Asc & 12th 12→8 or 1→12, SSL fav 12 + 10th star→12)'
       : moderateRisk
         ? 'MODERATE SCRUTINY INDICATOR'
         : 'CLEAR (No strict YTH Ch.4 Raid signature)',

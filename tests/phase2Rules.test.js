@@ -34,10 +34,10 @@ describe('Phase 2 Strict Book Coverage (115 App.B Queries, Rule 6 Matrix, Death/
     await initSwissEph();
   });
 
-  it('expands Appendix B catalog to 115 unique queries with D6 fixes verified', () => {
-    expect(APPENDIX_B_EVENTS.length).toBe(126);
+  it('expands Appendix B catalog to 133 unique queries with D6 fixes verified', () => {
+    expect(APPENDIX_B_EVENTS.length).toBe(133);
     const ids = new Set(APPENDIX_B_EVENTS.map((e) => e.id));
-    expect(ids.size).toBe(126);
+    expect(ids.size).toBe(133);
 
     const svcBiz = APPENDIX_B_EVENTS.find((e) => e.id === 'h10_service_biz');
     expect(svcBiz.primary).toBe(10);

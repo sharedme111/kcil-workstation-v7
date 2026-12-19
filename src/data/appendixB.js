@@ -1,4 +1,4 @@
-// v8.0 Audited 126-Query Catalog: Key to Learn Appendix B (pp. 277-283) + Kalamsa / YTH Supplemental Queries
+// v8.1 Audited 133-Query Catalog: Key to Learn Appendix B (pp. 277-283) + Kalamsa / YTH Supplemental Queries
 // Transparency Notes:
 // - Entries tagged `source: 'Appendix B'` match S.P. Khullar's Key to Learn Appendix B (pp. 277-283) Primary, Supporting & Bracketed cusps verbatim.
 // - Entries tagged `source: 'Kalamsa / YTH'` come from chapters in Kalamsa & Cuspal Interlinks or Your True Horoscope.
@@ -6,8 +6,8 @@
 // - `freq` represents Frequency Tier Mapping (Kalamsa Ch. 14 p. 308 & Key to Learn L14 p. 143).
 
 export const APPENDIX_B_META = {
-  totalQueries: 126,
-  title: 'Audited 126 Queries (Key to Learn Appendix B + Kalamsa / YTH)',
+  totalQueries: 133,
+  title: 'Audited 133 Queries (Key to Learn Appendix B + Kalamsa / YTH)',
   adverseNote: 'Derived Adverse Cusps (Golden Rule 6 & Kalamsa)',
   freqNote: 'Frequency Tier Mapping (Kalamsa Ch. 14 p. 308)',
 };
@@ -54,22 +54,26 @@ export const APPENDIX_B_EVENTS = [
   { id: 'h3_younger_sick', house: 3, name: 'Younger Co-born Proneness to Sickness (6/8/12 from 3rd)', primary: 3, supporting: [8, 10, 2], bracketed: [], negation: [7, 1], inauspicious: true, freq: 'common', source: 'Appendix B' },
   { id: 'h3_export_biz', house: 3, name: 'Export / Foreign Communication Trade', primary: 3, supporting: [9, 10, 12], bracketed: [10], negation: [2, 5, 8], freq: 'moderate', source: 'Kalamsa / YTH' },
 
-  // ==================== House 4 (10) ====================
+  // ==================== House 4 (13) ====================
   { id: 'h4_property', house: 4, name: 'Purchase of Property, Vehicle, Furniture', primary: 4, supporting: [9, 11, 12], bracketed: [], negation: [3, 5, 8], freq: 'rare', source: 'Appendix B' },
   { id: 'h4_possession', house: 4, name: 'Taking Possession of Flat / Quarter', primary: 4, supporting: [9, 11], bracketed: [], negation: [3, 8], freq: 'moderate', source: 'Appendix B' },
   { id: 'h4_sale_property', house: 4, name: 'Sale of Property etc.', primary: 4, supporting: [3, 5, 10], bracketed: [], negation: [2, 11], freq: 'moderate', source: 'Appendix B' },
   { id: 'h4_basic_edu', house: 4, name: 'Basic Education', primary: 4, supporting: [11], bracketed: [], negation: [3, 8, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h4_mother_health', house: 4, name: 'Mother Proneness to Sickness (6/8/12 from 4th)', primary: 4, supporting: [9, 11, 3], bracketed: [], negation: [8, 2], inauspicious: true, freq: 'common', source: 'Appendix B' },
-  { id: 'h4_foundation', house: 4, name: 'Laying Foundation / Occupying New House', primary: 4, supporting: [11], bracketed: [], negation: [3, 8, 12], freq: 'rare', source: 'Appendix B' },
+  { id: 'h4_foundation', house: 4, name: 'Laying Foundation of a House', primary: 4, supporting: [11], bracketed: [], negation: [3, 8, 12], freq: 'rare', source: 'Appendix B' },
+  { id: 'h4_occupy_house', house: 4, name: 'Occupying a New House', primary: 4, supporting: [11], bracketed: [], negation: [3, 8, 12], freq: 'rare', source: 'Appendix B' },
   { id: 'h4_teaching', house: 4, name: 'Teaching as Profession (4th)', primary: 4, supporting: [2, 6, 10, 9], bracketed: [9], negation: [3, 8, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h4_engineering_study', house: 4, name: 'Engineering as Subject of Study', primary: 4, supporting: [10], bracketed: [], negation: [3, 8], freq: 'moderate', source: 'Appendix B' },
-  { id: 'h4_medicine_study', house: 4, name: 'Medicine / Law as Subject of Study', primary: 4, supporting: [6, 9], bracketed: [], negation: [3, 8], freq: 'moderate', source: 'Appendix B' },
+  { id: 'h4_medicine_study', house: 4, name: 'Medicine as Subject of Study', primary: 4, supporting: [6], bracketed: [], negation: [3, 8], freq: 'moderate', source: 'Appendix B' },
+  { id: 'h4_law_study', house: 4, name: 'Law as Subject of Study (6 or 9)', primary: 4, supporting: [6, 9], supportingMode: 'any', bracketed: [], negation: [3, 8], freq: 'moderate', source: 'Appendix B' },
+  { id: 'h4_fine_arts', house: 4, name: 'Fine Arts as Subject of Study', primary: 4, supporting: [5], bracketed: [], negation: [3, 8], freq: 'moderate', source: 'Appendix B' },
   { id: 'h4_edu_break', house: 4, name: 'Break / Discontinuity in Education', primary: 4, supporting: [3, 8, 12], bracketed: [], negation: [9, 11], inauspicious: true, freq: 'moderate', source: 'Kalamsa / YTH' },
 
-  // ==================== House 5 (10) ====================
+  // ==================== House 5 (11) ====================
   { id: 'h5_childbirth', house: 5, name: 'Child Birth / Pregnancy (1st Child)', primary: 5, supporting: [2, 11], bracketed: [], negation: [4, 10, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h5_love_affair', house: 5, name: 'Love Affair / Romance', primary: 5, supporting: [7, 11], bracketed: [], negation: [4, 6, 10, 12], freq: 'common', source: 'Kalamsa / YTH' },
   { id: 'h5_love_marriage', house: 5, name: 'Love Marriage', primary: 5, supporting: [7, 11], bracketed: [], negation: [4, 6, 10, 12], freq: 'rare', source: 'Appendix B' },
+  { id: 'h5_rape', house: 5, name: 'Rape / Sexual Assault (Victim, 5th)', primary: 5, supporting: [8, 12], bracketed: [], negation: [4, 11], inauspicious: true, freq: 'rare', source: 'Appendix B' },
   { id: 'h5_speculation', house: 5, name: 'Sports, Fine Arts, Film, Speculation as Profession', primary: 5, supporting: [2, 11, 10], bracketed: [10], negation: [4, 8, 12], freq: 'common', source: 'Appendix B' },
   { id: 'h5_sports', house: 5, name: 'Success in Sports', primary: 5, supporting: [6, 11], bracketed: [], negation: [4, 8, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h5_caesarian', house: 5, name: 'Caesarian Delivery', primary: 5, supporting: [2, 8], bracketed: [], negation: [4, 12], inauspicious: true, freq: 'moderate', source: 'Appendix B' },
@@ -78,9 +82,9 @@ export const APPENDIX_B_EVENTS = [
   { id: 'h5_research', house: 5, name: 'Success in Research / Innovation (5th)', primary: 5, supporting: [8, 9, 11], bracketed: [9], negation: [4, 12], freq: 'moderate', source: 'Kalamsa / YTH' },
   { id: 'h5_childlessness', house: 5, name: 'Childlessness / Denied Progeny', primary: 5, supporting: [4, 10, 12], bracketed: [], negation: [2, 11], inauspicious: true, freq: 'rare', source: 'Kalamsa / YTH' },
 
-  // ==================== House 6 (10) ====================
+  // ==================== House 6 (11) ====================
   { id: 'h6_job', house: 6, name: 'Getting a Job / Service', primary: 6, supporting: [2, 10, 11], bracketed: [], negation: [5, 8, 9, 12], freq: 'moderate', source: 'Kalamsa / YTH' },
-  { id: 'h6_job_change', house: 6, name: 'Change of Job / Switching Service (10th)', primary: 10, supporting: [2, 6, 11, 5, 9, 12], bracketed: [], negation: [8], freq: 'moderate', source: 'Kalamsa Ch. 11 & 14' },
+  { id: 'h6_job_change', house: 6, name: 'Change of Job / Switching Service (Leave 1,5,9 / Join 2,6,10)', primary: 10, supporting: [2, 6, 11, 5, 9], bracketed: [], negation: [8], freq: 'moderate', source: 'Kalamsa Ch. 11 & 14' },
   { id: 'h6_promise_loan', house: 6, name: 'Promise of Loan (Private / 6th)', primary: 6, supporting: [2, 11], bracketed: [], negation: [5, 8, 12], freq: 'common', source: 'Appendix B' },
   { id: 'h6_secret_partner', house: 6, name: 'Secret Activities of Partner', primary: 6, supporting: [5], bracketed: [], negation: [7, 11], inauspicious: true, freq: 'common', source: 'Appendix B' },
   { id: 'h6_competition', house: 6, name: 'Success in Competition', primary: 6, supporting: [1, 11], bracketed: [], negation: [5, 8, 9, 12], freq: 'common', source: 'Appendix B' },
@@ -102,7 +106,7 @@ export const APPENDIX_B_EVENTS = [
   { id: 'h7_bank_loan', house: 7, name: 'Loans from Bank', primary: 7, supporting: [6, 2, 11], bracketed: [], negation: [5, 12], freq: 'common', source: 'Appendix B' },
   { id: 'h7_spouse_wealth', house: 7, name: 'Spouse Wealth / Joint Financial Assets', primary: 7, supporting: [2, 8, 11], bracketed: [], negation: [6, 12], freq: 'moderate', source: 'Kalamsa / YTH' },
 
-  // ==================== House 8 (11) ====================
+  // ==================== House 8 (12) ====================
   { id: 'h8_unexpected_gain', house: 8, name: 'Unexpected Gains / Cash Inheritance', primary: 8, supporting: [2, 11], bracketed: [], negation: [5, 12], freq: 'common', source: 'Appendix B' },
   { id: 'h8_unexpected_loss', house: 8, name: 'Unexpected Loss', primary: 8, supporting: [5, 12], bracketed: [], negation: [11], inauspicious: true, freq: 'common', source: 'Appendix B' },
   { id: 'h8_gifts', house: 8, name: 'Receipt of Gifts', primary: 8, supporting: [6, 11], bracketed: [], negation: [5, 12], freq: 'common', source: 'Appendix B' },
@@ -112,6 +116,7 @@ export const APPENDIX_B_EVENTS = [
   { id: 'h8_death_sick', house: 8, name: 'Death Due to Sickness', primary: 8, supporting: [6, 12, 2, 7], bracketed: [], negation: [5, 11], usesBadhaka: true, isDeath: true, inauspicious: true, freq: 'rare', source: 'Appendix B' },
   { id: 'h8_death_acc', house: 8, name: 'Death Due to Accident', primary: 8, supporting: [4, 12, 1, 2, 7], bracketed: [], negation: [5, 11], usesBadhaka: true, isDeath: true, inauspicious: true, freq: 'rare', source: 'Appendix B' },
   { id: 'h8_depression', house: 8, name: 'Depression / Mental Agony', primary: 8, supporting: [1, 3, 12], bracketed: [], negation: [5, 11], inauspicious: true, freq: 'common', source: 'Appendix B' },
+  { id: 'h8_commit_rape', house: 8, name: 'Committing Rape (8th)', primary: 8, supporting: [5, 12], bracketed: [], negation: [11], inauspicious: true, freq: 'rare', source: 'Appendix B' },
   { id: 'h8_criminality', house: 8, name: 'Criminality as Profession', primary: 8, supporting: [2, 11, 10], bracketed: [10], negation: [5, 9], inauspicious: true, freq: 'rare', source: 'Appendix B' },
   { id: 'h8_surgeons', house: 8, name: 'Surgeons', primary: 8, supporting: [2, 11, 10], bracketed: [10], negation: [5, 9], freq: 'rare', source: 'Appendix B' },
 
@@ -124,12 +129,14 @@ export const APPENDIX_B_EVENTS = [
   { id: 'h9_spiritual_success', house: 9, name: 'Success in Spiritual Discipline', primary: 9, supporting: [6, 11], bracketed: [], negation: [8, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h9_politics', house: 9, name: 'Politics as Profession (9th)', primary: 9, supporting: [2, 6, 11, 10], bracketed: [10], negation: [8, 12], freq: 'rare', source: 'Appendix B' },
 
-  // ==================== House 10 (16) ====================
+  // ==================== House 10 (18) ====================
   { id: 'h10_service_biz', house: 10, name: 'Service or Business', primary: 10, supporting: [6, 7], bracketed: [], negation: [5, 8, 9, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h10_commission_biz', house: 10, name: 'Commission as Business', primary: 10, supporting: [3, 11], bracketed: [], negation: [5, 8, 9], freq: 'moderate', source: 'Appendix B' },
   { id: 'h10_name_fame', house: 10, name: 'Name & Fame', primary: 10, supporting: [1, 11], bracketed: [], negation: [5, 8, 9, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h10_promotion', house: 10, name: 'Promotion in Service or Business', primary: 10, supporting: [2, 6, 11], bracketed: [], negation: [5, 8, 9, 12], freq: 'moderate', source: 'Appendix B' },
+  { id: 'h10_publications', house: 10, name: 'Publications as Profession (10th)', primary: 10, supporting: [2, 6, 11, 3], bracketed: [3], negation: [5, 8, 9], freq: 'moderate', source: 'Appendix B' },
   { id: 'h10_legal_prof', house: 10, name: 'Legal Profession (10th)', primary: 10, supporting: [2, 6, 11, 9], bracketed: [9], negation: [5, 8, 12], freq: 'rare', source: 'Appendix B' },
+  { id: 'h10_politics', house: 10, name: 'Politics as Profession (10th)', primary: 10, supporting: [2, 6, 11, 9], bracketed: [9], negation: [5, 8, 12], freq: 'rare', source: 'Appendix B' },
   { id: 'h10_programmer', house: 10, name: 'Computer Programmer (10th)', primary: 10, supporting: [2, 6, 11, 3], bracketed: [3], negation: [5, 8, 9], freq: 'moderate', source: 'Appendix B' },
   { id: 'h10_teaching', house: 10, name: 'Teaching as Profession (10th)', primary: 10, supporting: [2, 6, 11, 4, 9], bracketed: [4, 9], negation: [5, 8, 12], freq: 'moderate', source: 'Appendix B' },
   { id: 'h10_medical_pract', house: 10, name: 'Medical Practitioner (10th)', primary: 10, supporting: [2, 6, 11, 8], bracketed: [8], negation: [5, 9], freq: 'rare', source: 'Appendix B' },

@@ -299,6 +299,15 @@ export function parseCoordinateInput(val, axis = 'lat') {
   return { valid: true, value: Number(dec.toFixed(6)), error: null };
 }
 
+// India standardized IST (UTC+05:30) on 1906-01-01 (and swissWasm.js models 1942-1945 WWII War Time).
+export function needsPre1950LmtWarning(dob, tzName, tzOverride) {
+  if (!dob || !isValidDateStr(dob)) return false;
+  if (tzOverride !== '' && tzOverride !== null && tzOverride !== undefined) return false;
+  if (tzName === 'LMT' || tzName === 'UTC') return false;
+  if (tzName === 'Asia/Kolkata' && dob >= '1906-01-01') return false;
+  return dob < '1950-01-01';
+}
+
 export function validateBirthForm(birth, rawInputs = {}, todayStr = null) {
   const errors = {};
   const warnings = {};
@@ -308,7 +317,7 @@ export function validateBirthForm(birth, rawInputs = {}, todayStr = null) {
   } else {
     const yr = Number(birth.dob.slice(0, 4));
     if (yr < 1800 || yr > 2400) warnings.outOfRange = 'Outside bundled SwissEph .se1 range (1800–2400 AD).';
-    if (birth.dob < '1950-01-01' && !birth.tzOverride && birth.tzName !== 'LMT') {
+    if (needsPre1950LmtWarning(birth.dob, birth.tzName, birth.tzOverride)) {
       warnings.pre1950 = 'Pre-1950 birth: consider Local Mean Time (LMT) or a manual UTC offset.';
     }
     if (todayStr && birth.dob > todayStr) {

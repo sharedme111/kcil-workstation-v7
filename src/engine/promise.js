@@ -64,7 +64,9 @@ export function evalIdentityStrict(chart, kc, idp, ev, opts = {}) {
         // v7.9.3 Bug #1 Fix: For 2-3 house events, require 100% of relPos; for 4+ house events (esp. 6-7 house death/suicide),
         // require a primary cusp + >=2 supporting cusps (including Maraka/Badhaka/12 for death) so repeated death lords don't false-fail!
         let hasAllRel;
-        if (relPos.size <= 3) {
+        if (ev.supportingMode === 'any') {
+          hasAllRel = primaries.some((h) => allH.has(h)) && supporting.some((h) => allH.has(h));
+        } else if (relPos.size <= 3) {
           hasAllRel = Array.from(relPos).every((h) => allH.has(h));
         } else {
           const supHits = supporting.filter((h) => allH.has(h)).length;
@@ -329,14 +331,12 @@ export function evaluateNatalPromise(chart, kc, ev, opts = {}) {
     if (anyBracketedDenied) overall = 'OBSTRUCTED';
     else if (usedVirtualRescue && !priEval.pass) overall = 'INDIRECT';
     else overall = priEval.status === 'FAIL' ? 'INDIRECT' : priEval.status;
-  // v8.0 Fix (Kalamsa Ch. 14 Ex 5 Lady 1977): When Primary Cusp (or its Virtual SSL) passes and Asc SSL is a split Node
-  // (which has a passing identity alongside a conflicting one), promise is OBSTRUCTED (occurs with hurdles/separation), not blocked!
+  // v8.0 Fix (Kalamsa Ch. 14 Ex 5 Lady 1977 & Fig 14.1 C-B3-02): When Primary Cusp (or its Virtual SSL) passes
+  // and Asc SSL is not denied, promise is OBSTRUCTED (occurs with hurdles/separation), not outright blocked.
   } else if (priEffectivePass && !ascEval.denied) {
     overall = 'OBSTRUCTED';
   } else if (priEval.status === 'CONTRADICTORY_NODE' || ascEval.status === 'CONTRADICTORY_NODE') {
     overall = 'CONTRADICTORY_NODE';
-  } else if (priEffectivePass) {
-    overall = 'OBSTRUCTED';
   }
 
   const subLordCheck = {

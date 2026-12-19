@@ -23,16 +23,14 @@ export function evaluateGenderGate(chart, kc, gender = 'M') {
   const ssl2Expanded = kc.expandNode(ssl2);
   const ssl2GenderOk = ssl2Expanded.some((p) => (SIGNS[chart.planets[p].signIdx].gender === 'M') === isMale);
 
+  // Key to Learn Lesson 13 pp. 122-124: The ONLY SS-arc bypass is when ALL 9 planets sit in SSLs
+  // whose lords (with Ra/Ke expanded) occupy native-gender signs.
   const allPlanetsInNativeGenderSSL = PLANET_ORDER.every((p) => {
     const pSsl = chart.planets[p].ssl;
-    return (SIGNS[chart.planets[pSsl].signIdx].gender === 'M') === isMale;
+    return kc.expandNode(pSsl).some((id) => (SIGNS[chart.planets[id].signIdx].gender === 'M') === isMale);
   });
-  const ascSslP = chart.planets[asc.ssl];
-  const ascSslChainSameGender = [ascSslP.stl, ascSslP.sl, ascSslP.ssl].every(
-    (p) => (SIGNS[chart.planets[p].signIdx].gender === 'M') === isMale
-  );
 
-  const exceptionApplied = !arcHalfOk && (allPlanetsInNativeGenderSSL || ascSslChainSameGender);
+  const exceptionApplied = !arcHalfOk && allPlanetsInNativeGenderSSL;
   const pass = arcHalfOk || exceptionApplied;
 
   return {
@@ -142,7 +140,8 @@ export function evaluateGeneticalConnections(chart, kc, relativeMoonStars = {}) 
 // v7.9 BUG-04 & BUG-08 Fix: Use buildEventCastBirth (DST/location-safe) & shared evaluateDashaTriplet (Co-Ruler + L12 Consonance)
 function checkEventOnCandidate(cChart, cKc, birth, candDob, candTob, ce, ayanMode, dashaYearDays) {
   const evObj = APPENDIX_B_EVENTS.find((e) => e.id === ce.eventId) || APPENDIX_B_EVENTS[0];
-  const priOk = evalPlanetStrict(cChart, cKc, cChart.cusps[evObj.primary - 1].ssl, evObj, { isPrimaryCuspSSL: true }).pass;
+  const PASS_SET = new Set(['DIRECT', 'INDIRECT', 'OBSTRUCTED', 'WEAK_PROMISE']);
+  const priOk = PASS_SET.has(evaluateNatalPromise(cChart, cKc, evObj).overall);
   const evTime = ce.time || '12:00:00';
   const evBirth = buildEventCastBirth(birth, ce.date, evTime, ce.eventLoc || null);
   const { utcMs } = parseDateTimeUTC(evBirth.dob, evBirth.tob, evBirth.tzName, evBirth.tzOverride, Number(evBirth.lon));
@@ -400,14 +399,22 @@ export function computeTattvaAtBirth(tob = '12:00:00', birth = null) {
 // simple yes/no natal promises, and family birth dates (auto-computing Moon Star Lords).
 // =========================================================================
 
-export function computeMoonStarFromDob(dob, ayanMode = 'hourly') {
+export function computeMoonStarFromDob(dob, ayanMode = 'hourly', tzCtx = null) {
   if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
   const times = ['00:00:00', '12:00:00', '23:59:00'];
   const stars = [];
   let noonNak = '';
+  const locCtx = tzCtx?.tzName
+    ? {
+      lat: Number.isFinite(Number(tzCtx.lat)) ? Number(tzCtx.lat) : 28.6139,
+      lon: Number.isFinite(Number(tzCtx.lon)) ? Number(tzCtx.lon) : 77.209,
+      tzName: tzCtx.tzName,
+      tzOverride: tzCtx.tzOverride ?? '',
+    }
+    : { lat: 28.6139, lon: 77.209, tzName: 'UTC', tzOverride: '0' };
   for (const t of times) {
     const c = castChart(
-      { dob, tob: t, lat: 28.6139, lon: 77.209, tzName: 'UTC', tzOverride: '0' },
+      { dob, tob: t, ...locCtx },
       { ayanMode, rotateHouse: 1 }
     );
     const stl = c.planets.Mo.stl;
@@ -451,7 +458,7 @@ const EASY_FACT_EVENTS = {
 const getAppEvent = (id) => APPENDIX_B_EVENTS.find((e) => e.id === id);
 
 export function evaluateEasyFactsOnChart(chart, kc, easyFacts = {}, opts = {}) {
-  const { ayanMode = 'hourly', precomputedRelStars = null } = opts;
+  const { ayanMode = 'hourly', precomputedRelStars = null, tzCtx = null } = opts;
   const checks = [];
   const PASS_SET = new Set(['DIRECT', 'INDIRECT', 'OBSTRUCTED', 'WEAK_PROMISE']);
 
@@ -591,7 +598,7 @@ export function evaluateEasyFactsOnChart(chart, kc, easyFacts = {}, opts = {}) {
     const dobs = easyFacts.relativeDobs || {};
     for (const [k, dobVal] of Object.entries(dobs)) {
       if (!resolvedRelStars[k] && dobVal) {
-        const info = computeMoonStarFromDob(dobVal, ayanMode);
+        const info = computeMoonStarFromDob(dobVal, ayanMode, tzCtx);
         if (info) resolvedRelStars[k] = info.possibleStars;
       }
     }
@@ -638,7 +645,7 @@ export function runEasyFactsBtrSweep(birth, easyFacts = {}, opts = {}) {
   const precomputedRelStars = { ...(easyFacts.relativeStars || {}) };
   for (const [k, dobVal] of Object.entries(easyFacts.relativeDobs || {})) {
     if (!precomputedRelStars[k] && dobVal) {
-      const info = computeMoonStarFromDob(dobVal, ayanMode);
+      const info = computeMoonStarFromDob(dobVal, ayanMode, birth);
       if (info) precomputedRelStars[k] = info.possibleStars;
     }
   }
@@ -650,7 +657,7 @@ export function runEasyFactsBtrSweep(birth, easyFacts = {}, opts = {}) {
     const cKc = analyzeKhullarChart(cChart);
     const asc = cChart.cusps[0];
     const btr = evaluateBtrGates(cChart, cKc, birth.gender, candTob, dashaYearDays);
-    const easy = evaluateEasyFactsOnChart(cChart, cKc, easyFacts, { ayanMode, precomputedRelStars });
+    const easy = evaluateEasyFactsOnChart(cChart, cKc, easyFacts, { ayanMode, precomputedRelStars, tzCtx: birth });
 
     // Prioritize: Family Genetical Matches + Easy Facts Passed + Mandatory 5 BTR Gates (closest to noted time breaks ties)
     const composite = easy.weightedScore + btr.score * 45;
